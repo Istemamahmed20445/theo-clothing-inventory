@@ -1,0 +1,425 @@
+{% extends "base.html" %}
+
+{% block title %}Dashboard - THEO CLOTHING INVENTORY SYSTEM{% endblock %}
+
+{% block content %}
+<div class="space-y-6">
+    <!-- Welcome Section -->
+    <div class="bg-white rounded-lg shadow p-6">
+        <h1 class="text-2xl font-bold text-gray-900 mb-2">
+            Welcome back, {{ session.username }}!
+        </h1>
+        <p class="text-gray-600">
+            Here's what's happening with your inventory today.
+        </p>
+    </div>
+
+    <!-- Stats Cards -->
+    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-6">
+        <div class="bg-white rounded-lg shadow p-6">
+            <div class="flex items-center">
+                <div class="flex-shrink-0">
+                    <i class="fas fa-box text-3xl text-blue-500"></i>
+                </div>
+                <div class="ml-4">
+                    <p class="text-sm font-medium text-gray-500">Total Products</p>
+                    <p class="text-2xl font-semibold text-gray-900">{{ total_products }}</p>
+                </div>
+            </div>
+        </div>
+
+        <div class="bg-white rounded-lg shadow p-6">
+            <div class="flex items-center">
+                <div class="flex-shrink-0">
+                    <i class="fas fa-money-bill-wave text-3xl text-green-500"></i>
+                </div>
+                <div class="ml-4">
+                    <p class="text-sm font-medium text-gray-500">Total Value</p>
+                    <p class="text-2xl font-semibold text-gray-900">৳{{ "%.2f"|format(total_value) }}</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Daily Sales Card -->
+        <div class="bg-white rounded-lg shadow p-6">
+            <div class="flex items-center justify-between">
+                <div class="flex items-center">
+                    <div class="flex-shrink-0">
+                        <i class="fas fa-calendar-day text-3xl text-indigo-500"></i>
+                    </div>
+                    <div class="ml-4">
+                        <p class="text-sm font-medium text-gray-500">Daily Sales</p>
+                        <p class="text-2xl font-semibold text-gray-900" id="dailySalesAmount">৳0.00</p>
+                        <p class="text-xs text-gray-400" id="dailySalesDate">Select Date</p>
+                    </div>
+                </div>
+                <div class="ml-2">
+                    <input type="date" id="dailySalesDatePicker" class="text-xs border border-gray-300 rounded px-2 py-1">
+                </div>
+            </div>
+        </div>
+
+        <!-- Monthly Sales Card -->
+        <div class="bg-white rounded-lg shadow p-6">
+            <div class="flex items-center">
+                <div class="flex-shrink-0">
+                    <i class="fas fa-chart-line text-3xl text-purple-500"></i>
+                </div>
+                <div class="ml-4">
+                    <p class="text-sm font-medium text-gray-500">This Month</p>
+                    <p class="text-2xl font-semibold text-gray-900" id="monthlySalesAmount">৳0.00</p>
+                    <p class="text-xs text-gray-400" id="currentMonthLabel">Loading...</p>
+                </div>
+            </div>
+        </div>
+
+        <div class="bg-white rounded-lg shadow p-6">
+            <div class="flex items-center">
+                <div class="flex-shrink-0">
+                    <i class="fas fa-users text-3xl text-orange-500"></i>
+                </div>
+                <div class="ml-4">
+                    <p class="text-sm font-medium text-gray-500">Active Users</p>
+                    <p class="text-2xl font-semibold text-gray-900">1</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Quick Actions -->
+    <div class="bg-white rounded-lg shadow p-6">
+        <h2 class="text-lg font-semibold text-gray-900 mb-4">Quick Actions</h2>
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+            {% if permissions.add_products %}
+            <a href="{{ url_for('add_product') }}" class="flex items-center p-4 border border-gray-200 rounded-lg hover:bg-gray-50">
+                <i class="fas fa-plus text-blue-500 mr-3"></i>
+                <span>Add Product</span>
+            </a>
+            {% endif %}
+            
+            {% if permissions.view_products %}
+            <a href="{{ url_for('products') }}" class="flex items-center p-4 border border-gray-200 rounded-lg hover:bg-gray-50">
+                <i class="fas fa-box text-green-500 mr-3"></i>
+                <span>View Products</span>
+            </a>
+            {% endif %}
+            
+            {% if permissions.create_sales %}
+            <a href="{{ url_for('sales') }}" class="flex items-center p-4 border border-gray-200 rounded-lg hover:bg-gray-50">
+                <i class="fas fa-shopping-cart text-green-500 mr-3"></i>
+                <span>Create Sale</span>
+            </a>
+            {% endif %}
+            
+            {% if permissions.view_sales_orders %}
+            <a href="{{ url_for('sales_orders') }}" class="flex items-center p-4 border border-gray-200 rounded-lg hover:bg-gray-50">
+                <i class="fas fa-receipt text-blue-500 mr-3"></i>
+                <span>View Sales Orders</span>
+            </a>
+            {% endif %}
+            
+            {% if permissions.import_data %}
+            <a href="{{ url_for('import_excel') }}" class="flex items-center p-4 border border-gray-200 rounded-lg hover:bg-gray-50">
+                <i class="fas fa-file-excel text-purple-500 mr-3"></i>
+                <span>Import Excel</span>
+            </a>
+            {% endif %}
+            
+            {% if user_role == 'admin' %}
+            <a href="{{ url_for('admin_panel') }}" class="flex items-center p-4 border border-gray-200 rounded-lg hover:bg-gray-50">
+                <i class="fas fa-users-cog text-orange-500 mr-3"></i>
+                <span>Admin Panel</span>
+            </a>
+            {% endif %}
+        </div>
+    </div>
+
+    <!-- Sales Analytics Section -->
+    <div class="bg-white rounded-lg shadow p-6">
+        <div class="flex justify-between items-center mb-6">
+            <h2 class="text-lg font-semibold text-gray-900">Sales Analytics</h2>
+            <div class="flex space-x-4">
+                <select id="monthSelector1" class="border border-gray-300 rounded px-3 py-2 text-sm">
+                    <option value="">Select Month 1</option>
+                </select>
+                <select id="monthSelector2" class="border border-gray-300 rounded px-3 py-2 text-sm">
+                    <option value="">Select Month 2</option>
+                </select>
+                <button id="compareMonthsBtn" class="bg-blue-600 text-white px-4 py-2 rounded text-sm hover:bg-blue-700">
+                    Compare Months
+                </button>
+            </div>
+        </div>
+        
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <!-- Monthly Performance Chart -->
+            <div>
+                <h3 class="text-md font-medium text-gray-700 mb-4">Monthly Sales Performance</h3>
+                <div class="relative h-64">
+                    <canvas id="monthlyChart"></canvas>
+                </div>
+            </div>
+            
+            <!-- Month Comparison -->
+            <div>
+                <h3 class="text-md font-medium text-gray-700 mb-4">Month Comparison</h3>
+                <div id="comparisonResults" class="space-y-4">
+                    <div class="text-center text-gray-500 py-8">
+                        <i class="fas fa-chart-bar text-4xl mb-2"></i>
+                        <p>Select two months to compare</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Recent Activities -->
+    <div class="bg-white rounded-lg shadow p-6">
+        <h2 class="text-lg font-semibold text-gray-900 mb-4">Recent Activities</h2>
+        <div class="space-y-4">
+            {% if recent_activities %}
+                {% for activity in recent_activities %}
+                <div class="flex items-center p-3 bg-gray-50 rounded-lg">
+                    <div class="flex-shrink-0">
+                        <i class="fas fa-info-circle text-blue-500"></i>
+                    </div>
+                    <div class="ml-3">
+                        <p class="text-sm font-medium text-gray-900">{{ activity.to_dict().action }}</p>
+                        <p class="text-sm text-gray-500">{{ activity.to_dict().details }}</p>
+                        <p class="text-xs text-gray-400">{{ activity.to_dict().username }} - {{ activity.to_dict().timestamp.strftime('%Y-%m-%d %H:%M') }}</p>
+                    </div>
+                </div>
+                {% endfor %}
+            {% else %}
+                <p class="text-gray-500 text-center py-4">No recent activities</p>
+            {% endif %}
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+// Dashboard Analytics JavaScript
+let monthlyChart = null;
+
+// Initialize dashboard on page load
+document.addEventListener('DOMContentLoaded', function() {
+    initializeDashboard();
+    loadCurrentMonthSales();
+    loadSalesAnalytics();
+    populateMonthSelectors();
+    setupEventListeners();
+});
+
+function initializeDashboard() {
+    // Set today's date as default for daily sales
+    const today = new Date().toISOString().split('T')[0];
+    document.getElementById('dailySalesDatePicker').value = today;
+    loadDailySales(today);
+}
+
+function setupEventListeners() {
+    // Daily sales date picker
+    document.getElementById('dailySalesDatePicker').addEventListener('change', function() {
+        const selectedDate = this.value;
+        if (selectedDate) {
+            loadDailySales(selectedDate);
+        }
+    });
+    
+    // Compare months button
+    document.getElementById('compareMonthsBtn').addEventListener('click', function() {
+        const month1 = document.getElementById('monthSelector1').value;
+        const month2 = document.getElementById('monthSelector2').value;
+        
+        if (month1 && month2) {
+            compareMonths(month1, month2);
+        } else {
+            alert('Please select both months to compare');
+        }
+    });
+}
+
+function loadDailySales(date) {
+    fetch(`/api/daily_sales/${date}`)
+        .then(response => response.json())
+        .then(data => {
+            if (data.error) {
+                console.error('Error loading daily sales:', data.error);
+                return;
+            }
+            
+            document.getElementById('dailySalesAmount').textContent = `৳${data.total_sales.toFixed(2)}`;
+            document.getElementById('dailySalesDate').textContent = formatDate(date);
+        })
+        .catch(error => {
+            console.error('Error:', error);
+        });
+}
+
+function loadCurrentMonthSales() {
+    const now = new Date();
+    const year = now.getFullYear();
+    const month = now.getMonth() + 1;
+    
+    fetch(`/api/monthly_sales/${year}/${month}`)
+        .then(response => response.json())
+        .then(data => {
+            if (data.error) {
+                console.error('Error loading monthly sales:', data.error);
+                return;
+            }
+            
+            document.getElementById('monthlySalesAmount').textContent = `৳${data.total_sales.toFixed(2)}`;
+            document.getElementById('currentMonthLabel').textContent = now.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+        })
+        .catch(error => {
+            console.error('Error:', error);
+        });
+}
+
+function loadSalesAnalytics() {
+    fetch('/api/sales_analytics')
+        .then(response => response.json())
+        .then(data => {
+            if (data.error) {
+                console.error('Error loading sales analytics:', data.error);
+                return;
+            }
+            
+            createMonthlyChart(data.months, data.amounts);
+        })
+        .catch(error => {
+            console.error('Error:', error);
+        });
+}
+
+function createMonthlyChart(months, amounts) {
+    const ctx = document.getElementById('monthlyChart').getContext('2d');
+    
+    if (monthlyChart) {
+        monthlyChart.destroy();
+    }
+    
+    monthlyChart = new Chart(ctx, {
+        type: 'line',
+        data: {
+            labels: months,
+            datasets: [{
+                label: 'Sales (৳)',
+                data: amounts,
+                borderColor: 'rgb(59, 130, 246)',
+                backgroundColor: 'rgba(59, 130, 246, 0.1)',
+                borderWidth: 2,
+                fill: true,
+                tension: 0.4
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+                legend: {
+                    display: false
+                }
+            },
+            scales: {
+                y: {
+                    beginAtZero: true,
+                    ticks: {
+                        callback: function(value) {
+                            return '৳' + value.toLocaleString();
+                        }
+                    }
+                }
+            }
+        }
+    });
+}
+
+function populateMonthSelectors() {
+    const now = new Date();
+    const currentYear = now.getFullYear();
+    const currentMonth = now.getMonth() + 1;
+    
+    // Generate options for last 12 months
+    const monthSelectors = ['monthSelector1', 'monthSelector2'];
+    
+    monthSelectors.forEach(selectorId => {
+        const selector = document.getElementById(selectorId);
+        
+        for (let i = 11; i >= 0; i--) {
+            const date = new Date(currentYear, currentMonth - 1 - i, 1);
+            const year = date.getFullYear();
+            const month = date.getMonth() + 1;
+            const monthKey = `${year}-${month.toString().padStart(2, '0')}`;
+            const monthLabel = date.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+            
+            const option = document.createElement('option');
+            option.value = monthKey;
+            option.textContent = monthLabel;
+            selector.appendChild(option);
+        }
+    });
+}
+
+function compareMonths(month1, month2) {
+    fetch(`/api/compare_months?month1=${month1}&month2=${month2}`)
+        .then(response => response.json())
+        .then(data => {
+            if (data.error) {
+                console.error('Error comparing months:', data.error);
+                return;
+            }
+            
+            displayComparisonResults(data);
+        })
+        .catch(error => {
+            console.error('Error:', error);
+        });
+}
+
+function displayComparisonResults(data) {
+    const resultsDiv = document.getElementById('comparisonResults');
+    const changeColor = data.change_percent >= 0 ? 'text-green-600' : 'text-red-600';
+    const changeIcon = data.change_percent >= 0 ? 'fa-arrow-up' : 'fa-arrow-down';
+    
+    resultsDiv.innerHTML = `
+        <div class="bg-gray-50 rounded-lg p-4">
+            <div class="grid grid-cols-2 gap-4 mb-4">
+                <div class="text-center">
+                    <p class="text-sm text-gray-500">${data.month1.label}</p>
+                    <p class="text-xl font-semibold">৳${data.month1.sales.toFixed(2)}</p>
+                </div>
+                <div class="text-center">
+                    <p class="text-sm text-gray-500">${data.month2.label}</p>
+                    <p class="text-xl font-semibold">৳${data.month2.sales.toFixed(2)}</p>
+                </div>
+            </div>
+            <div class="text-center border-t pt-4">
+                <div class="flex items-center justify-center space-x-2">
+                    <i class="fas ${changeIcon} ${changeColor}"></i>
+                    <span class="text-lg font-semibold ${changeColor}">
+                        ${Math.abs(data.change_percent).toFixed(1)}%
+                    </span>
+                </div>
+                <p class="text-sm text-gray-500">
+                    ${data.change_percent >= 0 ? 'Increase' : 'Decrease'} of ৳${Math.abs(data.change_amount).toFixed(2)}
+                </p>
+            </div>
+        </div>
+    `;
+}
+
+function formatDate(dateString) {
+    const date = new Date(dateString);
+    return date.toLocaleDateString('en-US', { 
+        weekday: 'short', 
+        year: 'numeric', 
+        month: 'short', 
+        day: 'numeric' 
+    });
+}
+</script>
+{% endblock %}

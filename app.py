@@ -1,0 +1,1247 @@
+from flask import Flask, render_template, request, jsonify, session, redirect, url_for, flash
+import firebase_admin
+from firebase_admin import credentials, firestore, storage
+import os
+from datetime import datetime
+# import pandas as pd  # Temporarily disabled due to Python 3.13 compatibility
+import qrcode
+import barcode
+from barcode.writer import ImageWriter
+from PIL import Image
+import io
+import base64
+from werkzeug.utils import secure_filename
+import json
+
+app = Flask(__name__)
+app.secret_key = 'theo_clothing_secret_key_2024'
+
+# Firebase configuration
+db = None
+bucket = None
+
+def initialize_firebase():
+    global db, bucket
+    try:
+        if not firebase_admin._apps:
+            # Check if Firebase service account file exists and is valid
+            if os.path.exists('firebase-service-account.json'):
+                cred = credentials.Certificate('firebase-service-account.json')
+                firebase_admin.initialize_app(cred, {
+                    'storageBucket': 'theo-clothing-inventory.firebasestorage.app'
+                })
+                db = firestore.client()
+                bucket = storage.bucket()
+                print("✅ Firebase initialized successfully")
+            else:
+                print("⚠️  Firebase service account file not found. Using mock mode.")
+                # Create mock database for testing
+                db = MockDatabase()
+                bucket = MockStorage()
+        else:
+            db = firestore.client()
+            bucket = storage.bucket()
+    except Exception as e:
+        print(f"⚠️  Firebase initialization failed: {e}")
+        print("Using mock mode for testing.")
+        db = MockDatabase()
+        bucket = MockStorage()
+
+# Mock classes for testing without Firebase
+class MockDatabase:
+    def __init__(self):
+        self.data = {
+            'users': [],
+            'products': [],
+            'activities': []
+        }
+    
+    def collection(self, name):
+        return MockCollection(self.data.get(name, []))
+    
+    def add(self, data):
+        return f"mock_id_{len(self.data)}"
+
+class MockCollection:
+    def __init__(self, data):
+        self.data = data
+    
+    def add(self, data):
+        doc_id = f"mock_id_{len(self.data)}"
+        self.data.append({'id': doc_id, 'data': data})
+        return MockDocument(doc_id, data)
+    
+    def where(self, field, operator, value):
+        return MockQuery(self.data, field, operator, value)
+    
+    def order_by(self, field, direction=None):
+        return MockQuery(self.data, order_by=field, direction=direction)
+    
+    def limit(self, count):
+        return MockQuery(self.data, limit=count)
+    
+    def stream(self):
+        for item in self.data:
+            yield MockDocument(item['id'], item['data'])
+    
+    def get(self):
+        return MockQueryResult(self.data)
+
+class MockQuery:
+    def __init__(self, data, field=None, operator=None, value=None, order_by=None, direction=None, limit=None):
+        self.data = data
+        self.field = field
+        self.operator = operator
+        self.value = value
+        self.order_by = order_by
+        self.direction = direction
+        self.limit = limit
+    
+    def where(self, field, operator, value):
+        return MockQuery(self.data, field, operator, value)
+    
+    def order_by(self, field, direction=None):
+        return MockQuery(self.data, order_by=field, direction=direction)
+    
+    def limit(self, count):
+        return MockQuery(self.data, limit=count)
+    
+    def stream(self):
+        filtered_data = self.data
+        if self.field and self.operator and self.value:
+            filtered_data = [item for item in self.data if item['data'].get(self.field) == self.value]
+        
+        if self.order_by:
+            filtered_data = sorted(filtered_data, key=lambda x: x['data'].get(self.order_by, ''))
+            if self.direction and 'DESC' in str(self.direction):
+                filtered_data.reverse()
+        
+        if self.limit:
+            filtered_data = filtered_data[:self.limit]
+        
+        for item in filtered_data:
+            yield MockDocument(item['id'], item['data'])
+    
+    def get(self):
+        return MockQueryResult(self.data)
+
+class MockQueryResult:
+    def __init__(self, data):
+        self.data = data
+
+class MockDocument:
+    def __init__(self, id, data):
+        self.id = id
+        self.data = data
+    
+    def to_dict(self):
+        return self.data
+
+class MockStorage:
+    def blob(self, path):
+        return MockBlob(path)
+
+class MockBlob:
+    def __init__(self, path):
+        self.path = path
+        self.public_url = f"https://mock-storage.com/{path}"
+    
+    def upload_from_filename(self, filename):
+        pass
+    
+    def make_public(self):
+        pass
+
+# Initialize Firebase
+initialize_firebase()
+
+# Configuration
+UPLOAD_FOLDER = 'static/uploads'
+ALLOWED_EXTENSIONS = {'png', 'jpg', 'jpeg', 'gif'}
+app.config['UPLOAD_FOLDER'] = UPLOAD_FOLDER
+
+# Create upload folder if it doesn't exist
+os.makedirs(UPLOAD_FOLDER, exist_ok=True)
+
+def allowed_file(filename):
+    return '.' in filename and filename.rsplit('.', 1)[1].lower() in ALLOWED_EXTENSIONS
+
+def generate_barcode(product_id):
+    """Generate barcode for product"""
+    code128 = barcode.get_barcode_class('code128')
+    barcode_instance = code128(product_id, writer=ImageWriter())
+    buffer = io.BytesIO()
+    barcode_instance.write(buffer)
+    buffer.seek(0)
+    return buffer
+
+def generate_qr_code(product_id):
+    """Generate QR code for product"""
+    qr = qrcode.QRCode(version=1, box_size=10, border=5)
+    qr.add_data(product_id)
+    qr.make(fit=True)
+    img = qr.make_image(fill_color="black", back_color="white")
+    buffer = io.BytesIO()
+    img.save(buffer, format='PNG')
+    buffer.seek(0)
+    return buffer
+
+@app.route('/')
+def index():
+    if 'user_id' not in session:
+        return redirect(url_for('login'))
+    return redirect(url_for('dashboard'))
+
+@app.route('/login', methods=['GET', 'POST'])
+def login():
+    if request.method == 'POST':
+        username = request.form['username']
+        password = request.form['password']
+        
+        # Check user in Firebase
+        users_ref = db.collection('users')
+        query = users_ref.where('username', '==', username).where('password', '==', password)
+        docs = query.stream()
+        
+        user = None
+        for doc in docs:
+            user = doc.to_dict()
+            user['id'] = doc.id
+            break
+        
+        if user:
+            session['user_id'] = user['id']
+            session['username'] = user['username']
+            session['role'] = user['role']
+            session['permissions'] = user.get('permissions', {})
+            return redirect(url_for('dashboard'))
+        else:
+            flash('Invalid username or password', 'error')
+    
+    return render_template('login.html')
+
+@app.route('/logout')
+def logout():
+    session.clear()
+    return redirect(url_for('login'))
+
+@app.route('/dashboard')
+def dashboard():
+    if 'user_id' not in session:
+        return redirect(url_for('login'))
+    
+    # Get dashboard data based on user role
+    user_role = session.get('role')
+    permissions = session.get('permissions', {})
+    
+    # Get basic stats
+    products_ref = db.collection('products')
+    products = list(products_ref.stream())
+    
+    total_products = len(products)
+    total_value = sum([float(doc.to_dict().get('total_value', 0)) for doc in products])
+    
+    # Get recent activities
+    activities_ref = db.collection('activities').order_by('timestamp', direction=firestore.Query.DESCENDING).limit(10)
+    recent_activities = list(activities_ref.stream())
+    
+    return render_template('dashboard.html', 
+                         user_role=user_role,
+                         permissions=permissions,
+                         total_products=total_products,
+                         total_value=total_value,
+                         recent_activities=recent_activities)
+
+@app.route('/products')
+def products():
+    if 'user_id' not in session:
+        return redirect(url_for('login'))
+    
+    if not session.get('permissions', {}).get('view_products', False):
+        flash('You do not have permission to view products', 'error')
+        return redirect(url_for('dashboard'))
+    
+    products_ref = db.collection('products')
+    products = list(products_ref.stream())
+    
+    # Get categories for mapping
+    categories_ref = db.collection('categories')
+    categories = list(categories_ref.stream())
+    category_map = {cat.id: cat.to_dict()['name'] for cat in categories}
+    
+    # Add category names to products
+    products_with_categories = []
+    for product in products:
+        product_data = product.to_dict()
+        category_id = product_data.get('category')
+        if category_id and category_id in category_map:
+            product_data['category_name'] = category_map[category_id]
+        else:
+            product_data['category_name'] = 'Unknown'
+        
+        # Create a mock object with the updated data
+        class ProductWithCategory:
+            def __init__(self, product_id, data):
+                self.id = product_id
+                self._data = data
+            
+            def to_dict(self):
+                return self._data
+        
+        products_with_categories.append(ProductWithCategory(product.id, product_data))
+    
+    return render_template('products.html', products=products_with_categories)
+
+@app.route('/api/categories')
+def api_categories():
+    """API endpoint to get categories as JSON"""
+    if 'user_id' not in session:
+        return jsonify({'error': 'Not authenticated'}), 401
+    
+    try:
+        categories_ref = db.collection('categories')
+        categories = list(categories_ref.stream())
+        category_list = [{'id': cat.id, 'name': cat.to_dict()['name']} for cat in categories]
+        return jsonify({'categories': category_list})
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+
+@app.route('/delete_product/<product_id>', methods=['DELETE'])
+def delete_product(product_id):
+    if 'user_id' not in session:
+        return jsonify({'success': False, 'error': 'Not authenticated'}), 401
+    
+    if not session.get('permissions', {}).get('delete_products', False):
+        return jsonify({'success': False, 'error': 'Permission denied'}), 403
+    
+    try:
+        # Delete the product from Firebase
+        product_ref = db.collection('products').document(product_id)
+        product_doc = product_ref.get()
+        
+        if not product_doc.exists:
+            return jsonify({'success': False, 'error': 'Product not found'}), 404
+        
+        # Delete the product
+        product_ref.delete()
+        
+        return jsonify({'success': True})
+    except Exception as e:
+        return jsonify({'success': False, 'error': str(e)}), 500
+
+@app.route('/add_product', methods=['GET', 'POST'])
+def add_product():
+    if 'user_id' not in session:
+        return redirect(url_for('login'))
+    
+    if not session.get('permissions', {}).get('add_products', False):
+        flash('You do not have permission to add products', 'error')
+        return redirect(url_for('products'))
+    
+    if request.method == 'POST':
+        # Get form data
+        name = request.form['name']
+        category = request.form['category']
+        selling_price = float(request.form['selling_price'])
+        description = request.form.get('description', '')
+        
+        # Generate product ID and barcode
+        product_id = f"THEO{datetime.now().strftime('%Y%m%d%H%M%S')}"
+        
+        # Handle image upload
+        image_url = ''
+        if 'image' in request.files:
+            file = request.files['image']
+            if file and allowed_file(file.filename):
+                filename = secure_filename(f"{product_id}_{file.filename}")
+                filepath = os.path.join(app.config['UPLOAD_FOLDER'], filename)
+                file.save(filepath)
+                
+                # Upload to Firebase Storage
+                blob = bucket.blob(f"products/{filename}")
+                blob.upload_from_filename(filepath)
+                blob.make_public()
+                image_url = blob.public_url
+                
+                # Remove local file
+                os.remove(filepath)
+        
+        # Create product document
+        product_data = {
+            'product_id': product_id,
+            'name': name,
+            'category': category,
+            'selling_price': selling_price,
+            'description': description,
+            'image_url': image_url,
+            'created_at': datetime.now(),
+            'created_by': session['user_id']
+        }
+        
+        # Save to Firebase
+        db.collection('products').add(product_data)
+        
+        # Log activity
+        activity_data = {
+            'action': 'Product Added',
+            'details': f"Added product: {name} (ID: {product_id})",
+            'user_id': session['user_id'],
+            'username': session['username'],
+            'timestamp': datetime.now()
+        }
+        db.collection('activities').add(activity_data)
+        
+        flash('Product added successfully!', 'success')
+        return redirect(url_for('products'))
+    
+    return render_template('add_product.html')
+
+@app.route('/admin')
+def admin_panel():
+    if 'user_id' not in session or session.get('role') != 'admin':
+        flash('Access denied. Admin privileges required.', 'error')
+        return redirect(url_for('dashboard'))
+    
+    # Get all users
+    users_ref = db.collection('users')
+    users = list(users_ref.stream())
+    
+    return render_template('admin.html', users=users)
+
+@app.route('/create_user', methods=['POST'])
+def create_user():
+    if 'user_id' not in session or session.get('role') != 'admin':
+        return jsonify({'error': 'Access denied'}), 403
+    
+    data = request.get_json()
+    
+    # Create new user
+    user_data = {
+        'username': data['username'],
+        'password': data['password'],
+        'role': data['role'],
+        'permissions': data.get('permissions', {}),
+        'created_at': datetime.now(),
+        'created_by': session['user_id']
+    }
+    
+    # Check if username already exists
+    users_ref = db.collection('users')
+    query = users_ref.where('username', '==', data['username'])
+    if query.get():
+        return jsonify({'error': 'Username already exists'}), 400
+    
+    # Add user to Firebase
+    db.collection('users').add(user_data)
+    
+    return jsonify({'success': True})
+
+@app.route('/categories')
+def categories():
+    if 'user_id' not in session:
+        return redirect(url_for('login'))
+    
+    if not session.get('permissions', {}).get('view_products', False):
+        flash('You do not have permission to view categories', 'error')
+        return redirect(url_for('dashboard'))
+    
+    categories_ref = db.collection('categories')
+    categories = list(categories_ref.stream())
+    
+    return render_template('categories.html', categories=categories)
+
+@app.route('/add_category', methods=['POST'])
+def add_category():
+    if 'user_id' not in session:
+        return jsonify({'error': 'Not authenticated'}), 401
+    
+    if not session.get('permissions', {}).get('add_products', False):
+        return jsonify({'error': 'Permission denied'}), 403
+    
+    data = request.get_json()
+    category_name = data.get('name', '').strip()
+    
+    if not category_name:
+        return jsonify({'error': 'Category name is required'}), 400
+    
+    # Check if category already exists
+    categories_ref = db.collection('categories')
+    existing = categories_ref.where('name', '==', category_name).get()
+    if existing:
+        return jsonify({'error': 'Category already exists'}), 400
+    
+    # Add new category
+    category_data = {
+        'name': category_name,
+        'created_at': datetime.now(),
+        'created_by': session['user_id']
+    }
+    
+    doc_ref = db.collection('categories').add(category_data)
+    
+    # Log activity
+    activity_data = {
+        'action': 'Category Added',
+        'details': f"Added category: {category_name}",
+        'user_id': session['user_id'],
+        'username': session['username'],
+        'timestamp': datetime.now()
+    }
+    db.collection('activities').add(activity_data)
+    
+    return jsonify({'success': True, 'id': doc_ref[1].id, 'name': category_name})
+
+@app.route('/edit_category', methods=['POST'])
+def edit_category():
+    if 'user_id' not in session:
+        return jsonify({'error': 'Not authenticated'}), 401
+    
+    if not session.get('permissions', {}).get('edit_products', False):
+        return jsonify({'error': 'Permission denied'}), 403
+    
+    data = request.get_json()
+    category_id = data.get('id')
+    new_name = data.get('name', '').strip()
+    
+    if not category_id or not new_name:
+        return jsonify({'error': 'Category ID and name are required'}), 400
+    
+    # Check if new name already exists (excluding current category)
+    categories_ref = db.collection('categories')
+    existing = categories_ref.where('name', '==', new_name).get()
+    for doc in existing:
+        if doc.id != category_id:
+            return jsonify({'error': 'Category name already exists'}), 400
+    
+    # Update category
+    category_ref = db.collection('categories').document(category_id)
+    category_ref.update({'name': new_name})
+    
+    # Log activity
+    activity_data = {
+        'action': 'Category Updated',
+        'details': f"Updated category to: {new_name}",
+        'user_id': session['user_id'],
+        'username': session['username'],
+        'timestamp': datetime.now()
+    }
+    db.collection('activities').add(activity_data)
+    
+    return jsonify({'success': True})
+
+@app.route('/delete_category', methods=['POST'])
+def delete_category():
+    if 'user_id' not in session:
+        return jsonify({'error': 'Not authenticated'}), 401
+    
+    if not session.get('permissions', {}).get('delete_products', False):
+        return jsonify({'error': 'Permission denied'}), 403
+    
+    data = request.get_json()
+    category_id = data.get('id')
+    
+    if not category_id:
+        return jsonify({'error': 'Category ID is required'}), 400
+    
+    # Check if category is used in products
+    products_ref = db.collection('products')
+    products_using_category = products_ref.where('category', '==', category_id).get()
+    
+    if products_using_category:
+        return jsonify({'error': 'Cannot delete category. It is used in products.'}), 400
+    
+    # Get category name for logging
+    category_ref = db.collection('categories').document(category_id)
+    category_doc = category_ref.get()
+    category_name = category_doc.to_dict().get('name', 'Unknown') if category_doc.exists else 'Unknown'
+    
+    # Delete category
+    category_ref.delete()
+    
+    # Log activity
+    activity_data = {
+        'action': 'Category Deleted',
+        'details': f"Deleted category: {category_name}",
+        'user_id': session['user_id'],
+        'username': session['username'],
+        'timestamp': datetime.now()
+    }
+    db.collection('activities').add(activity_data)
+    
+    return jsonify({'success': True})
+
+@app.route('/sizes')
+def sizes():
+    if 'user_id' not in session:
+        return redirect(url_for('login'))
+    
+    if not session.get('permissions', {}).get('view_products', False):
+        flash('You do not have permission to view sizes', 'error')
+        return redirect(url_for('dashboard'))
+    
+    sizes_ref = db.collection('sizes')
+    sizes = list(sizes_ref.stream())
+    
+    return render_template('sizes.html', sizes=sizes)
+
+@app.route('/add_size', methods=['POST'])
+def add_size():
+    if 'user_id' not in session:
+        return jsonify({'error': 'Not authenticated'}), 401
+    
+    if not session.get('permissions', {}).get('add_products', False):
+        return jsonify({'error': 'Permission denied'}), 403
+    
+    data = request.get_json()
+    size_name = data.get('name', '').strip()
+    
+    if not size_name:
+        return jsonify({'error': 'Size name is required'}), 400
+    
+    # Check if size already exists
+    sizes_ref = db.collection('sizes')
+    existing = sizes_ref.where('name', '==', size_name).get()
+    if existing:
+        return jsonify({'error': 'Size already exists'}), 400
+    
+    # Add new size
+    size_data = {
+        'name': size_name,
+        'created_at': datetime.now(),
+        'created_by': session['user_id']
+    }
+    
+    doc_ref = db.collection('sizes').add(size_data)
+    
+    return jsonify({'success': True, 'id': doc_ref[1].id, 'name': size_name})
+
+@app.route('/edit_size/<size_id>', methods=['PUT'])
+def edit_size(size_id):
+    if 'user_id' not in session:
+        return jsonify({'error': 'Not authenticated'}), 401
+    
+    if not session.get('permissions', {}).get('add_products', False):
+        return jsonify({'error': 'Permission denied'}), 403
+    
+    data = request.get_json()
+    size_name = data.get('name', '').strip()
+    
+    if not size_name:
+        return jsonify({'error': 'Size name is required'}), 400
+    
+    try:
+        # Check if size exists
+        size_ref = db.collection('sizes').document(size_id)
+        size_doc = size_ref.get()
+        
+        if not size_doc.exists:
+            return jsonify({'error': 'Size not found'}), 404
+        
+        # Check if new name already exists (excluding current size)
+        sizes_ref = db.collection('sizes')
+        existing = sizes_ref.where('name', '==', size_name).get()
+        for doc in existing:
+            if doc.id != size_id:
+                return jsonify({'error': 'Size name already exists'}), 400
+        
+        # Update the size
+        size_ref.update({
+            'name': size_name,
+            'updated_at': datetime.now(),
+            'updated_by': session['user_id']
+        })
+        
+        return jsonify({'success': True, 'name': size_name})
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+
+@app.route('/delete_size/<size_id>', methods=['DELETE'])
+def delete_size(size_id):
+    if 'user_id' not in session:
+        return jsonify({'error': 'Not authenticated'}), 401
+    
+    if not session.get('permissions', {}).get('add_products', False):
+        return jsonify({'error': 'Permission denied'}), 403
+    
+    try:
+        # Check if size exists
+        size_ref = db.collection('sizes').document(size_id)
+        size_doc = size_ref.get()
+        
+        if not size_doc.exists:
+            return jsonify({'error': 'Size not found'}), 404
+        
+        # Delete the size
+        size_ref.delete()
+        
+        return jsonify({'success': True})
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+
+@app.route('/colors')
+def colors():
+    if 'user_id' not in session:
+        return redirect(url_for('login'))
+    
+    if not session.get('permissions', {}).get('view_products', False):
+        flash('You do not have permission to view colors', 'error')
+        return redirect(url_for('dashboard'))
+    
+    colors_ref = db.collection('colors')
+    colors = list(colors_ref.stream())
+    
+    return render_template('colors.html', colors=colors)
+
+@app.route('/add_color', methods=['POST'])
+def add_color():
+    if 'user_id' not in session:
+        return jsonify({'error': 'Not authenticated'}), 401
+    
+    if not session.get('permissions', {}).get('add_products', False):
+        return jsonify({'error': 'Permission denied'}), 403
+    
+    data = request.get_json()
+    color_name = data.get('name', '').strip()
+    color_code = data.get('code', '#000000')
+    
+    if not color_name:
+        return jsonify({'error': 'Color name is required'}), 400
+    
+    # Check if color already exists
+    colors_ref = db.collection('colors')
+    existing = colors_ref.where('name', '==', color_name).get()
+    if existing:
+        return jsonify({'error': 'Color already exists'}), 400
+    
+    # Add new color
+    color_data = {
+        'name': color_name,
+        'code': color_code,
+        'created_at': datetime.now(),
+        'created_by': session['user_id']
+    }
+    
+    doc_ref = db.collection('colors').add(color_data)
+    
+    return jsonify({'success': True, 'id': doc_ref[1].id, 'name': color_name, 'code': color_code})
+
+@app.route('/edit_color', methods=['POST'])
+def edit_color():
+    if 'user_id' not in session:
+        return jsonify({'error': 'Not authenticated'}), 401
+    
+    if not session.get('permissions', {}).get('edit_products', False):
+        return jsonify({'error': 'Permission denied'}), 403
+    
+    data = request.get_json()
+    color_id = data.get('id')
+    new_name = data.get('name', '').strip()
+    new_code = data.get('code', '#000000')
+    
+    if not color_id or not new_name:
+        return jsonify({'error': 'Color ID and name are required'}), 400
+    
+    # Check if new name already exists (excluding current color)
+    colors_ref = db.collection('colors')
+    existing = colors_ref.where('name', '==', new_name).get()
+    for doc in existing:
+        if doc.id != color_id:
+            return jsonify({'error': 'Color name already exists'}), 400
+    
+    # Update color
+    color_ref = db.collection('colors').document(color_id)
+    color_ref.update({'name': new_name, 'code': new_code})
+    
+    return jsonify({'success': True})
+
+@app.route('/delete_color', methods=['POST'])
+def delete_color():
+    if 'user_id' not in session:
+        return jsonify({'error': 'Not authenticated'}), 401
+    
+    if not session.get('permissions', {}).get('delete_products', False):
+        return jsonify({'error': 'Permission denied'}), 403
+    
+    data = request.get_json()
+    color_id = data.get('id')
+    
+    if not color_id:
+        return jsonify({'error': 'Color ID is required'}), 400
+    
+    # Get color name for logging
+    color_ref = db.collection('colors').document(color_id)
+    color_doc = color_ref.get()
+    color_name = color_doc.to_dict().get('name', 'Unknown') if color_doc.exists else 'Unknown'
+    
+    # Delete color
+    color_ref.delete()
+    
+    return jsonify({'success': True})
+
+@app.route('/sales')
+def sales():
+    if 'user_id' not in session:
+        return redirect(url_for('login'))
+    
+    if not session.get('permissions', {}).get('create_sales', False):
+        flash('You do not have permission to create sales', 'error')
+        return redirect(url_for('dashboard'))
+    
+    # Get products, categories, sizes, and colors for the form
+    products_ref = db.collection('products')
+    products = list(products_ref.stream())
+    
+    categories_ref = db.collection('categories')
+    categories = list(categories_ref.stream())
+    
+    sizes_ref = db.collection('sizes')
+    sizes = list(sizes_ref.stream())
+    
+    colors_ref = db.collection('colors')
+    colors = list(colors_ref.stream())
+    
+    return render_template('sales.html', 
+                         products=products, 
+                         categories=categories, 
+                         sizes=sizes, 
+                         colors=colors)
+
+@app.route('/create_sale', methods=['POST'])
+def create_sale():
+    if 'user_id' not in session:
+        return jsonify({'error': 'Not authenticated'}), 401
+    
+    if not session.get('permissions', {}).get('create_sales', False):
+        return jsonify({'error': 'Permission denied'}), 403
+    
+    data = request.get_json()
+    
+    # Create or find customer
+    customer_name = data.get('customer_name', '').strip()
+    customer_phone = data.get('customer_phone', '').strip()
+    customer_address = data.get('customer_address', '').strip()
+    
+    if not customer_name or not customer_phone:
+        return jsonify({'error': 'Customer name and phone are required'}), 400
+    
+    # Check if customer exists
+    customers_ref = db.collection('customers')
+    existing_customer = customers_ref.where('phone', '==', customer_phone).get()
+    
+    if existing_customer:
+        customer_id = existing_customer[0].id
+        customer_data = existing_customer[0].to_dict()
+    else:
+        # Create new customer
+        customer_data = {
+            'name': customer_name,
+            'phone': customer_phone,
+            'address': customer_address,
+            'created_at': datetime.now(),
+            'created_by': session['user_id']
+        }
+        customer_id = db.collection('customers').add(customer_data)[1].id
+    
+    # Create sale order
+    sale_data = {
+        'customer_id': customer_id,
+        'customer_name': customer_name,
+        'customer_phone': customer_phone,
+        'customer_address': customer_address,
+        'product_id': data.get('product_id'),
+        'product_name': data.get('product_name'),
+        'category': data.get('category'),
+        'size': data.get('size'),
+        'color': data.get('color'),
+        'quantity': int(data.get('quantity', 1)),
+        'unit_price': float(data.get('unit_price', 0)),
+        'total_price': float(data.get('total_price', 0)),
+        'sale_date': datetime.now(),
+        'created_by': session['user_id'],
+        'status': 'completed'
+    }
+    
+    # Add sale to database
+    sale_id = db.collection('sales').add(sale_data)[1].id
+    
+    # Update product quantity
+    if data.get('product_id'):
+        product_ref = db.collection('products').document(data.get('product_id'))
+        product_doc = product_ref.get()
+        if product_doc.exists:
+            current_quantity = product_doc.to_dict().get('quantity', 0)
+            new_quantity = max(0, current_quantity - int(data.get('quantity', 1)))
+            product_ref.update({'quantity': new_quantity})
+    
+    # Log activity
+    activity_data = {
+        'action': 'Sale Created',
+        'details': f"Sale created for {customer_name}: {data.get('product_name')} x{data.get('quantity', 1)}",
+        'user_id': session['user_id'],
+        'username': session['username'],
+        'timestamp': datetime.now()
+    }
+    db.collection('activities').add(activity_data)
+    
+    return jsonify({'success': True, 'sale_id': sale_id, 'customer_id': customer_id})
+
+@app.route('/customer_history/<search_term>')
+def customer_history(search_term):
+    if 'user_id' not in session:
+        return jsonify({'error': 'Not authenticated'}), 401
+    
+    # Get customer info - try phone first, then name
+    customers_ref = db.collection('customers')
+    customer = None
+    customer_phone = None
+    
+    # Try to find by phone
+    phone_query = customers_ref.where('phone', '==', search_term).get()
+    if phone_query:
+        customer = phone_query[0]
+        customer_phone = search_term
+    else:
+        # Try to find by name
+        name_query = customers_ref.where('name', '==', search_term).get()
+        if name_query:
+            customer = name_query[0]
+            customer_phone = customer.to_dict().get('phone')
+    
+    if not customer:
+        return jsonify({'error': 'Customer not found'}), 404
+    
+    customer_data = customer.to_dict()
+    
+    # Get customer's sales history using the phone number
+    if customer_phone:
+        sales_ref = db.collection('sales')
+        sales_history = sales_ref.where('customer_phone', '==', customer_phone).order_by('sale_date', direction=firestore.Query.DESCENDING).limit(10).stream()
+        
+        history = []
+        for sale in sales_history:
+            sale_data = sale.to_dict()
+            sale_data['id'] = sale.id
+            sale_data['sale_date'] = sale_data['sale_date'].strftime('%Y-%m-%d %H:%M') if sale_data.get('sale_date') else 'N/A'
+            history.append(sale_data)
+        
+        return jsonify({
+            'customer': customer_data,
+            'history': history
+        })
+    else:
+        return jsonify({
+            'customer': customer_data,
+            'history': []
+        })
+
+@app.route('/sales_orders')
+def sales_orders():
+    if 'user_id' not in session:
+        return redirect(url_for('login'))
+    
+    if not session.get('permissions', {}).get('view_sales_orders', False):
+        flash('You do not have permission to view sales orders', 'error')
+        return redirect(url_for('dashboard'))
+    
+    # Get date filter
+    date_filter = request.args.get('date', datetime.now().strftime('%Y-%m-%d'))
+    
+    # Get sales for the selected date
+    sales_ref = db.collection('sales')
+    start_date = datetime.strptime(date_filter, '%Y-%m-%d')
+    end_date = datetime(start_date.year, start_date.month, start_date.day, 23, 59, 59)
+    
+    sales_query = sales_ref.where('sale_date', '>=', start_date).where('sale_date', '<=', end_date).order_by('sale_date', direction=firestore.Query.DESCENDING)
+    sales = list(sales_query.stream())
+    
+    # Calculate total revenue
+    total_revenue = sum([sale.to_dict().get('total_price', 0) for sale in sales])
+    
+    return render_template('sales_orders.html', sales=sales, selected_date=date_filter, total_revenue=total_revenue)
+
+@app.route('/import_excel', methods=['GET', 'POST'])
+def import_excel():
+    if 'user_id' not in session:
+        return redirect(url_for('login'))
+    
+    if not session.get('permissions', {}).get('import_data', False):
+        flash('You do not have permission to import data', 'error')
+        return redirect(url_for('dashboard'))
+    
+    if request.method == 'POST':
+        if 'file' not in request.files:
+            flash('No file selected', 'error')
+            return redirect(request.url)
+        
+        file = request.files['file']
+        if file.filename == '':
+            flash('No file selected', 'error')
+            return redirect(request.url)
+        
+        if file and file.filename.endswith('.xlsx'):
+            try:
+                # Read Excel file using openpyxl
+                from openpyxl import load_workbook
+                workbook = load_workbook(file)
+                worksheet = workbook.active
+                
+                # Get headers from first row
+                headers = [cell.value for cell in worksheet[1]]
+                
+                # Process each data row
+                imported_count = 0
+                for row in worksheet.iter_rows(min_row=2, values_only=True):
+                    if not any(row):  # Skip empty rows
+                        continue
+                    
+                    # Create dictionary from row data
+                    row_data = dict(zip(headers, row))
+                    
+                    product_id = f"THEO{datetime.now().strftime('%Y%m%d%H%M%S')}{imported_count}"
+                    
+                    product_data = {
+                        'product_id': product_id,
+                        'name': str(row_data.get('name', '')),
+                        'category': str(row_data.get('category', '')),
+                        'size': str(row_data.get('size', '')),
+                        'color': str(row_data.get('color', '')),
+                        'cost_price': float(row_data.get('cost_price', 0)),
+                        'selling_price': float(row_data.get('selling_price', 0)),
+                        'quantity': int(row_data.get('quantity', 0)),
+                        'total_value': float(row_data.get('cost_price', 0)) * int(row_data.get('quantity', 0)),
+                        'description': str(row_data.get('description', '')),
+                        'image_url': '',
+                        'created_at': datetime.now(),
+                        'created_by': session['user_id']
+                    }
+                    
+                    db.collection('products').add(product_data)
+                    imported_count += 1
+                
+                flash(f'Successfully imported {imported_count} products', 'success')
+                
+            except Exception as e:
+                flash(f'Error importing file: {str(e)}', 'error')
+        else:
+            flash('Please select a valid Excel file', 'error')
+    
+    return render_template('import_excel.html')
+
+if __name__ == '__main__':
+    # Create default admin user if not exists
+    users_ref = db.collection('users')
+    admin_query = users_ref.where('role', '==', 'admin')
+    if not admin_query.get():
+        admin_data = {
+            'username': 'admin',
+            'password': 'admin123',
+            'role': 'admin',
+            'permissions': {
+                'view_products': True,
+                'add_products': True,
+                'edit_products': True,
+                'delete_products': True,
+                'view_users': True,
+                'add_users': True,
+                'edit_users': True,
+                'delete_users': True,
+                'import_data': True,
+                'export_data': True,
+                'view_reports': True
+            },
+            'created_at': datetime.now()
+        }
+        db.collection('users').add(admin_data)
+
+# Analytics API Routes
+@app.route('/api/daily_sales/<date>')
+def api_daily_sales(date):
+    """Get total sales for a specific date"""
+    if 'user_id' not in session:
+        return jsonify({'error': 'Not authenticated'}), 401
+    
+    try:
+        # Parse date
+        from datetime import datetime, timedelta
+        target_date = datetime.strptime(date, '%Y-%m-%d').date()
+        
+        # Convert to datetime for Firebase query
+        start_datetime = datetime.combine(target_date, datetime.min.time())
+        end_datetime = start_datetime + timedelta(days=1)
+        
+        # Query sales for the specific date
+        sales_ref = db.collection('sales')
+        sales_query = sales_ref.where('sale_date', '>=', start_datetime).where('sale_date', '<', end_datetime)
+        sales = list(sales_query.stream())
+        
+        total_sales = sum(sale.to_dict().get('total_price', 0) for sale in sales)
+        
+        return jsonify({
+            'date': date,
+            'total_sales': total_sales,
+            'sales_count': len(sales)
+        })
+    except Exception as e:
+        print(f"Error in daily_sales API: {str(e)}")  # Debug log
+        return jsonify({'error': str(e)}), 500
+
+@app.route('/api/monthly_sales/<year>/<month>')
+def api_monthly_sales(year, month):
+    """Get total sales for a specific month"""
+    if 'user_id' not in session:
+        return jsonify({'error': 'Not authenticated'}), 401
+    
+    try:
+        from datetime import datetime
+        year, month = int(year), int(month)
+        
+        # Calculate month boundaries as datetime objects
+        start_datetime = datetime(year, month, 1)
+        if month == 12:
+            end_datetime = datetime(year + 1, 1, 1)
+        else:
+            end_datetime = datetime(year, month + 1, 1)
+        
+        # Query sales for the month
+        sales_ref = db.collection('sales')
+        sales_query = sales_ref.where('sale_date', '>=', start_datetime).where('sale_date', '<', end_datetime)
+        sales = list(sales_query.stream())
+        
+        total_sales = sum(sale.to_dict().get('total_price', 0) for sale in sales)
+        
+        return jsonify({
+            'year': year,
+            'month': month,
+            'total_sales': total_sales,
+            'sales_count': len(sales)
+        })
+    except Exception as e:
+        print(f"Error in monthly_sales API: {str(e)}")  # Debug log
+        return jsonify({'error': str(e)}), 500
+
+@app.route('/api/sales_analytics')
+def api_sales_analytics():
+    """Get sales analytics data for charts"""
+    if 'user_id' not in session:
+        return jsonify({'error': 'Not authenticated'}), 401
+    
+    try:
+        from datetime import datetime, timedelta
+        from collections import defaultdict
+        
+        # Get sales from last 12 months using datetime objects
+        end_datetime = datetime.now()
+        start_datetime = end_datetime - timedelta(days=365)
+        
+        sales_ref = db.collection('sales')
+        sales_query = sales_ref.where('sale_date', '>=', start_datetime).where('sale_date', '<=', end_datetime)
+        sales = list(sales_query.stream())
+        
+        # Group by month
+        monthly_data = defaultdict(float)
+        for sale in sales:
+            sale_data = sale.to_dict()
+            sale_date = sale_data.get('sale_date')
+            if sale_date:
+                # Handle both datetime and string formats
+                if isinstance(sale_date, str):
+                    sale_date = datetime.strptime(sale_date, '%Y-%m-%d')
+                elif hasattr(sale_date, 'date'):
+                    sale_date = sale_date.date()
+                    sale_date = datetime.combine(sale_date, datetime.min.time())
+                
+                month_key = f"{sale_date.year}-{sale_date.month:02d}"
+                monthly_data[month_key] += sale_data.get('total_price', 0)
+        
+        # Generate all months in the range (including months with no sales)
+        current_date = start_datetime.replace(day=1)
+        end_date = end_datetime.replace(day=1)
+        
+        all_months = []
+        while current_date <= end_date:
+            month_key = f"{current_date.year}-{current_date.month:02d}"
+            all_months.append(month_key)
+            # Move to next month
+            if current_date.month == 12:
+                current_date = current_date.replace(year=current_date.year + 1, month=1)
+            else:
+                current_date = current_date.replace(month=current_date.month + 1)
+        
+        # Convert to list format for chart
+        months = []
+        amounts = []
+        for month_key in all_months:
+            year, month = month_key.split('-')
+            months.append(f"{datetime(int(year), int(month), 1).strftime('%b %Y')}")
+            amounts.append(monthly_data.get(month_key, 0))
+        
+        return jsonify({
+            'months': months,
+            'amounts': amounts,
+            'total_months': len(months)
+        })
+    except Exception as e:
+        print(f"Error in sales_analytics API: {str(e)}")  # Debug log
+        return jsonify({'error': str(e)}), 500
+
+@app.route('/api/compare_months')
+def api_compare_months():
+    """Compare sales between two months"""
+    if 'user_id' not in session:
+        return jsonify({'error': 'Not authenticated'}), 401
+    
+    try:
+        month1 = request.args.get('month1')  # Format: YYYY-MM
+        month2 = request.args.get('month2')  # Format: YYYY-MM
+        
+        if not month1 or not month2:
+            return jsonify({'error': 'Both months are required'}), 400
+        
+        # Parse months
+        year1, month1 = map(int, month1.split('-'))
+        year2, month2 = map(int, month2.split('-'))
+        
+        # Get sales for both months
+        def get_month_sales(year, month):
+            start_datetime = datetime(year, month, 1)
+            if month == 12:
+                end_datetime = datetime(year + 1, 1, 1)
+            else:
+                end_datetime = datetime(year, month + 1, 1)
+            
+            sales_ref = db.collection('sales')
+            sales_query = sales_ref.where('sale_date', '>=', start_datetime).where('sale_date', '<', end_datetime)
+            sales = list(sales_query.stream())
+            
+            return sum(sale.to_dict().get('total_price', 0) for sale in sales)
+        
+        sales1 = get_month_sales(year1, month1)
+        sales2 = get_month_sales(year2, month2)
+        
+        # Calculate percentage change
+        if sales1 > 0:
+            change_percent = ((sales2 - sales1) / sales1) * 100
+        else:
+            change_percent = 100 if sales2 > 0 else 0
+        
+        return jsonify({
+            'month1': {
+                'year': year1,
+                'month': month1,
+                'sales': sales1,
+                'label': f"{datetime(year1, month1, 1).strftime('%B %Y')}"
+            },
+            'month2': {
+                'year': year2,
+                'month': month2,
+                'sales': sales2,
+                'label': f"{datetime(year2, month2, 1).strftime('%B %Y')}"
+            },
+            'change_percent': round(change_percent, 2),
+            'change_amount': sales2 - sales1
+        })
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+
+if __name__ == '__main__':
+    app.run(host='0.0.0.0', port=5000, debug=True)

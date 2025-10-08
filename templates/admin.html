@@ -1,0 +1,340 @@
+{% extends "base.html" %}
+
+{% block title %}Admin Panel - THEO CLOTHING INVENTORY SYSTEM{% endblock %}
+
+{% block content %}
+<div class="space-y-6">
+    <!-- Header -->
+    <div class="flex justify-between items-center">
+        <h1 class="text-2xl font-bold text-gray-900">Admin Panel</h1>
+        <button onclick="showCreateUserModal()" class="bg-primary text-white px-4 py-2 rounded-lg hover:bg-blue-700">
+            <i class="fas fa-user-plus mr-2"></i>Create User
+        </button>
+    </div>
+
+    <!-- Stats Cards -->
+    <div class="grid grid-cols-1 md:grid-cols-4 gap-6">
+        <div class="bg-white rounded-lg shadow p-6">
+            <div class="flex items-center">
+                <div class="flex-shrink-0">
+                    <i class="fas fa-users text-3xl text-blue-500"></i>
+                </div>
+                <div class="ml-4">
+                    <p class="text-sm font-medium text-gray-500">Total Users</p>
+                    <p class="text-2xl font-semibold text-gray-900">{{ users|length }}</p>
+                </div>
+            </div>
+        </div>
+
+        <div class="bg-white rounded-lg shadow p-6">
+            <div class="flex items-center">
+                <div class="flex-shrink-0">
+                    <i class="fas fa-user-shield text-3xl text-green-500"></i>
+                </div>
+                <div class="ml-4">
+                    <p class="text-sm font-medium text-gray-500">Admins</p>
+                    <p class="text-2xl font-semibold text-gray-900">{{ users|selectattr('to_dict.role', 'equalto', 'admin')|list|length }}</p>
+                </div>
+            </div>
+        </div>
+
+        <div class="bg-white rounded-lg shadow p-6">
+            <div class="flex items-center">
+                <div class="flex-shrink-0">
+                    <i class="fas fa-user-cog text-3xl text-purple-500"></i>
+                </div>
+                <div class="ml-4">
+                    <p class="text-sm font-medium text-gray-500">Moderators</p>
+                    <p class="text-2xl font-semibold text-gray-900">{{ users|selectattr('to_dict.role', 'equalto', 'moderator')|list|length }}</p>
+                </div>
+            </div>
+        </div>
+
+        <div class="bg-white rounded-lg shadow p-6">
+            <div class="flex items-center">
+                <div class="flex-shrink-0">
+                    <i class="fas fa-user text-3xl text-orange-500"></i>
+                </div>
+                <div class="ml-4">
+                    <p class="text-sm font-medium text-gray-500">Users</p>
+                    <p class="text-2xl font-semibold text-gray-900">{{ users|selectattr('to_dict.role', 'equalto', 'user')|list|length }}</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Users Table -->
+    <div class="bg-white rounded-lg shadow overflow-hidden">
+        <div class="px-6 py-4 border-b border-gray-200">
+            <h2 class="text-lg font-semibold text-gray-900">All Users</h2>
+        </div>
+        <div class="overflow-x-auto">
+            <table class="min-w-full divide-y divide-gray-200">
+                <thead class="bg-gray-50">
+                    <tr>
+                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">User</th>
+                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Role</th>
+                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Permissions</th>
+                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Created</th>
+                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Actions</th>
+                    </tr>
+                </thead>
+                <tbody class="bg-white divide-y divide-gray-200">
+                    {% for user in users %}
+                    <tr>
+                        <td class="px-6 py-4 whitespace-nowrap">
+                            <div class="flex items-center">
+                                <div class="flex-shrink-0 h-10 w-10">
+                                    <div class="h-10 w-10 rounded-full bg-gray-300 flex items-center justify-center">
+                                        <i class="fas fa-user text-gray-600"></i>
+                                    </div>
+                                </div>
+                                <div class="ml-4">
+                                    <div class="text-sm font-medium text-gray-900">{{ user.to_dict().username }}</div>
+                                    <div class="text-sm text-gray-500">ID: {{ user.id }}</div>
+                                </div>
+                            </div>
+                        </td>
+                        <td class="px-6 py-4 whitespace-nowrap">
+                            <span class="px-2 inline-flex text-xs leading-5 font-semibold rounded-full 
+                                {% if user.to_dict().role == 'admin' %}bg-red-100 text-red-800
+                                {% elif user.to_dict().role == 'moderator' %}bg-yellow-100 text-yellow-800
+                                {% else %}bg-green-100 text-green-800{% endif %}">
+                                {{ user.to_dict().role|title }}
+                            </span>
+                        </td>
+                        <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
+                            <div class="flex flex-wrap gap-1">
+                                {% for permission, enabled in user.to_dict().permissions.items() %}
+                                    {% if enabled %}
+                                    <span class="px-2 py-1 text-xs bg-blue-100 text-blue-800 rounded">{{ permission.replace('_', ' ')|title }}</span>
+                                    {% endif %}
+                                {% endfor %}
+                            </div>
+                        </td>
+                        <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                            {{ user.to_dict().created_at.strftime('%Y-%m-%d') if user.to_dict().created_at else 'N/A' }}
+                        </td>
+                        <td class="px-6 py-4 whitespace-nowrap text-sm font-medium">
+                            <div class="flex space-x-2">
+                                <button onclick="editUser('{{ user.id }}')" class="text-blue-600 hover:text-blue-900">
+                                    <i class="fas fa-edit"></i>
+                                </button>
+                                {% if user.id != session.user_id %}
+                                <button onclick="deleteUser('{{ user.id }}')" class="text-red-600 hover:text-red-900">
+                                    <i class="fas fa-trash"></i>
+                                </button>
+                                {% endif %}
+                            </div>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<!-- Create User Modal -->
+<div id="createUserModal" class="fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full hidden">
+    <div class="relative top-20 mx-auto p-5 border w-11/12 md:w-1/2 shadow-lg rounded-md bg-white">
+        <div class="mt-3">
+            <div class="flex justify-between items-center mb-4">
+                <h3 class="text-lg font-medium text-gray-900">Create New User</h3>
+                <button onclick="closeCreateUserModal()" class="text-gray-400 hover:text-gray-600">
+                    <i class="fas fa-times"></i>
+                </button>
+            </div>
+            
+            <form id="createUserForm" class="space-y-4">
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div>
+                        <label for="username" class="block text-sm font-medium text-gray-700 mb-2">Username *</label>
+                        <input type="text" id="username" name="username" required 
+                               class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary">
+                    </div>
+                    
+                    <div>
+                        <label for="password" class="block text-sm font-medium text-gray-700 mb-2">Password *</label>
+                        <input type="password" id="password" name="password" required 
+                               class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary">
+                    </div>
+                </div>
+                
+                <div>
+                    <label for="role" class="block text-sm font-medium text-gray-700 mb-2">Role *</label>
+                    <select id="role" name="role" required 
+                            class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary">
+                        <option value="">Select Role</option>
+                        <option value="admin">Admin</option>
+                        <option value="moderator">Moderator</option>
+                        <option value="user">User</option>
+                    </select>
+                </div>
+                
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-2">Permissions</label>
+                    <div class="grid grid-cols-2 md:grid-cols-3 gap-2" id="permissionsContainer">
+                        <label class="flex items-center">
+                            <input type="checkbox" name="permissions" value="view_products" class="mr-2">
+                            <span class="text-sm">View Products</span>
+                        </label>
+                        <label class="flex items-center">
+                            <input type="checkbox" name="permissions" value="add_products" class="mr-2">
+                            <span class="text-sm">Add Products</span>
+                        </label>
+                        <label class="flex items-center">
+                            <input type="checkbox" name="permissions" value="edit_products" class="mr-2">
+                            <span class="text-sm">Edit Products</span>
+                        </label>
+                        <label class="flex items-center">
+                            <input type="checkbox" name="permissions" value="delete_products" class="mr-2">
+                            <span class="text-sm">Delete Products</span>
+                        </label>
+                        <label class="flex items-center">
+                            <input type="checkbox" name="permissions" value="view_users" class="mr-2">
+                            <span class="text-sm">View Users</span>
+                        </label>
+                        <label class="flex items-center">
+                            <input type="checkbox" name="permissions" value="add_users" class="mr-2">
+                            <span class="text-sm">Add Users</span>
+                        </label>
+                        <label class="flex items-center">
+                            <input type="checkbox" name="permissions" value="edit_users" class="mr-2">
+                            <span class="text-sm">Edit Users</span>
+                        </label>
+                        <label class="flex items-center">
+                            <input type="checkbox" name="permissions" value="delete_users" class="mr-2">
+                            <span class="text-sm">Delete Users</span>
+                        </label>
+                        <label class="flex items-center">
+                            <input type="checkbox" name="permissions" value="import_data" class="mr-2">
+                            <span class="text-sm">Import Data</span>
+                        </label>
+                        <label class="flex items-center">
+                            <input type="checkbox" name="permissions" value="export_data" class="mr-2">
+                            <span class="text-sm">Export Data</span>
+                        </label>
+                        <label class="flex items-center">
+                            <input type="checkbox" name="permissions" value="view_reports" class="mr-2">
+                            <span class="text-sm">View Reports</span>
+                        </label>
+                        <label class="flex items-center">
+                            <input type="checkbox" name="permissions" value="create_sales" class="mr-2">
+                            <span class="text-sm">Create Sales</span>
+                        </label>
+                        <label class="flex items-center">
+                            <input type="checkbox" name="permissions" value="view_sales_orders" class="mr-2">
+                            <span class="text-sm">View Sales Orders</span>
+                        </label>
+                    </div>
+                </div>
+                
+                <div class="flex justify-end space-x-4">
+                    <button type="button" onclick="closeCreateUserModal()" class="px-4 py-2 border border-gray-300 rounded-lg text-gray-700 hover:bg-gray-50">
+                        Cancel
+                    </button>
+                    <button type="submit" class="px-4 py-2 bg-primary text-white rounded-lg hover:bg-blue-700">
+                        Create User
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+function showCreateUserModal() {
+    document.getElementById('createUserModal').classList.remove('hidden');
+}
+
+function closeCreateUserModal() {
+    document.getElementById('createUserModal').classList.add('hidden');
+    document.getElementById('createUserForm').reset();
+}
+
+function editUser(userId) {
+    // This would open edit user modal
+    alert('Edit user functionality will be implemented');
+}
+
+function deleteUser(userId) {
+    if (confirm('Are you sure you want to delete this user?')) {
+        // This would delete the user
+        alert('Delete user functionality will be implemented');
+    }
+}
+
+// Handle create user form submission
+document.getElementById('createUserForm').addEventListener('submit', function(e) {
+    e.preventDefault();
+    
+    const formData = new FormData(e.target);
+    const permissions = {};
+    
+    // Collect permissions
+    const permissionCheckboxes = document.querySelectorAll('input[name="permissions"]:checked');
+    permissionCheckboxes.forEach(checkbox => {
+        permissions[checkbox.value] = true;
+    });
+    
+    const userData = {
+        username: formData.get('username'),
+        password: formData.get('password'),
+        role: formData.get('role'),
+        permissions: permissions
+    };
+    
+    fetch('/create_user', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(userData)
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            alert('User created successfully!');
+            location.reload();
+        } else {
+            alert('Error: ' + data.error);
+        }
+    })
+    .catch(error => {
+        console.error('Error:', error);
+        alert('An error occurred while creating the user');
+    });
+});
+
+// Auto-select permissions based on role
+document.getElementById('role').addEventListener('change', function() {
+    const role = this.value;
+    const checkboxes = document.querySelectorAll('input[name="permissions"]');
+    
+    // Uncheck all first
+    checkboxes.forEach(checkbox => checkbox.checked = false);
+    
+    // Set default permissions based on role
+    if (role === 'admin') {
+        checkboxes.forEach(checkbox => checkbox.checked = true);
+    } else if (role === 'moderator') {
+        const moderatorPermissions = ['view_products', 'add_products', 'edit_products', 'view_users', 'import_data', 'export_data', 'view_reports', 'create_sales', 'view_sales_orders'];
+        checkboxes.forEach(checkbox => {
+            if (moderatorPermissions.includes(checkbox.value)) {
+                checkbox.checked = true;
+            }
+        });
+    } else if (role === 'user') {
+        const userPermissions = ['view_products', 'view_reports', 'create_sales', 'view_sales_orders'];
+        checkboxes.forEach(checkbox => {
+            if (userPermissions.includes(checkbox.value)) {
+                checkbox.checked = true;
+            }
+        });
+    }
+});
+</script>
+{% endblock %}

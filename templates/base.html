@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}THEO CLOTHING INVENTORY SYSTEM{% endblock %}</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        primary: '#1e40af',
+                        secondary: '#64748b',
+                        accent: '#f59e0b'
+                    }
+                }
+            }
+        }
+    </script>
+</head>
+<body class="bg-gray-50">
+    <!-- Navigation -->
+    <nav class="bg-white shadow-lg">
+        <div class="max-w-7xl mx-auto px-4">
+            <div class="flex justify-between h-16">
+                <div class="flex items-center">
+                    <div class="flex-shrink-0">
+                        <h1 class="text-xl font-bold text-primary">THEO CLOTHING</h1>
+                        <p class="text-xs text-gray-500">Inventory System</p>
+                    </div>
+                </div>
+                
+                <div class="flex items-center space-x-4">
+                    {% if session.user_id %}
+                    <div class="flex items-center space-x-2">
+                        <i class="fas fa-user-circle text-gray-600"></i>
+                        <span class="text-sm font-medium">{{ session.username }}</span>
+                        <span class="px-2 py-1 text-xs bg-blue-100 text-blue-800 rounded-full">{{ session.role|title }}</span>
+                    </div>
+                    <a href="{{ url_for('logout') }}" class="text-gray-600 hover:text-gray-900">
+                        <i class="fas fa-sign-out-alt"></i>
+                    </a>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </nav>
+
+    <!-- Sidebar -->
+    {% if session.user_id %}
+    <div class="flex">
+        <div class="w-64 bg-white shadow-lg min-h-screen">
+            <div class="p-4">
+                <nav class="space-y-2">
+                    <a href="{{ url_for('dashboard') }}" class="flex items-center px-4 py-2 text-gray-700 hover:bg-gray-100 rounded-lg">
+                        <i class="fas fa-tachometer-alt mr-3"></i>
+                        Dashboard
+                    </a>
+                    
+                    {% if session.permissions.view_products %}
+                    <a href="{{ url_for('products') }}" class="flex items-center px-4 py-2 text-gray-700 hover:bg-gray-100 rounded-lg">
+                        <i class="fas fa-box mr-3"></i>
+                        Products
+                    </a>
+                    {% endif %}
+                    
+                    {% if session.permissions.add_products %}
+                    <a href="{{ url_for('add_product') }}" class="flex items-center px-4 py-2 text-gray-700 hover:bg-gray-100 rounded-lg">
+                        <i class="fas fa-plus mr-3"></i>
+                        Add Product
+                    </a>
+                    {% endif %}
+                    
+                    <a href="{{ url_for('categories') }}" class="flex items-center px-4 py-2 text-gray-700 hover:bg-gray-100 rounded-lg">
+                        <i class="fas fa-tags mr-3"></i>
+                        Categories
+                    </a>
+                    
+                    <a href="{{ url_for('sizes') }}" class="flex items-center px-4 py-2 text-gray-700 hover:bg-gray-100 rounded-lg">
+                        <i class="fas fa-ruler mr-3"></i>
+                        Sizes
+                    </a>
+                    
+                    <a href="{{ url_for('colors') }}" class="flex items-center px-4 py-2 text-gray-700 hover:bg-gray-100 rounded-lg">
+                        <i class="fas fa-palette mr-3"></i>
+                        Colors
+                    </a>
+                    
+                    {% if session.permissions.create_sales %}
+                    <a href="{{ url_for('sales') }}" class="flex items-center px-4 py-2 text-gray-700 hover:bg-gray-100 rounded-lg">
+                        <i class="fas fa-shopping-cart mr-3"></i>
+                        Sales
+                    </a>
+                    {% endif %}
+                    
+                    {% if session.permissions.view_sales_orders %}
+                    <a href="{{ url_for('sales_orders') }}" class="flex items-center px-4 py-2 text-gray-700 hover:bg-gray-100 rounded-lg">
+                        <i class="fas fa-receipt mr-3"></i>
+                        Sales Orders
+                    </a>
+                    {% endif %}
+                    
+                    {% if session.permissions.import_data %}
+                    <a href="{{ url_for('import_excel') }}" class="flex items-center px-4 py-2 text-gray-700 hover:bg-gray-100 rounded-lg">
+                        <i class="fas fa-file-excel mr-3"></i>
+                        Import Excel
+                    </a>
+                    {% endif %}
+                    
+                    {% if session.role == 'admin' %}
+                    <a href="{{ url_for('admin_panel') }}" class="flex items-center px-4 py-2 text-gray-700 hover:bg-gray-100 rounded-lg">
+                        <i class="fas fa-users-cog mr-3"></i>
+                        Admin Panel
+                    </a>
+                    {% endif %}
+                </nav>
+            </div>
+        </div>
+        
+        <!-- Main Content -->
+        <div class="flex-1 p-6">
+    {% endif %}
+
+    <!-- Flash Messages -->
+    {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+            <div class="mb-4">
+                {% for category, message in messages %}
+                    <div class="alert alert-{{ 'danger' if category == 'error' else 'success' }} p-4 rounded-lg mb-2 {{ 'bg-red-100 text-red-700 border border-red-300' if category == 'error' else 'bg-green-100 text-green-700 border border-green-300' }}">
+                        {{ message }}
+                    </div>
+                {% endfor %}
+            </div>
+        {% endif %}
+    {% endwith %}
+
+    <!-- Page Content -->
+    {% block content %}{% endblock %}
+
+    {% if session.user_id %}
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- Scripts -->
+    <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    {% block scripts %}{% endblock %}
+</body>
+</html>
