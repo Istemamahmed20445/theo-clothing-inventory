@@ -88,44 +88,6 @@
             {% endif %}
         </div>
 
-        <!-- Excel Export Section -->
-        <div class="bg-white shadow rounded-lg p-6">
-            <div class="flex flex-col lg:flex-row lg:items-center lg:space-x-4 space-y-4 lg:space-y-0">
-                <div class="flex-grow">
-                    <h3 class="text-lg font-medium text-gray-900 mb-2">
-                        <i class="fas fa-file-excel mr-2 text-green-600"></i>Excel Export
-                    </h3>
-                    <p class="text-sm text-gray-600">Download detailed reports in Excel format</p>
-                </div>
-                
-                <!-- Date Filter -->
-                <div>
-                    <label for="report_date" class="block text-sm font-medium text-gray-700 mb-2">Report Date</label>
-                    <input type="date" id="report_date" name="report_date" 
-                           class="px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary">
-                </div>
-                
-                <!-- Export Buttons -->
-                <div class="flex flex-col sm:flex-row space-y-2 sm:space-y-0 sm:space-x-3">
-                    <button type="button" id="exportCsvBtn" 
-                            class="inline-flex items-center px-4 py-2 bg-orange-600 text-white text-sm font-medium rounded-lg hover:bg-orange-700 focus:outline-none focus:ring-2 focus:ring-orange-500 transition-colors duration-200">
-                        <i class="fas fa-file-csv mr-2"></i>Simple CSV Export
-                    </button>
-                    <button type="button" id="exportProductionBtn" 
-                            class="inline-flex items-center px-4 py-2 bg-blue-600 text-white text-sm font-medium rounded-lg hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 transition-colors duration-200">
-                        <i class="fas fa-industry mr-2"></i>Production Report
-                    </button>
-                    <button type="button" id="exportDeliveryBtn" 
-                            class="inline-flex items-center px-4 py-2 bg-green-600 text-white text-sm font-medium rounded-lg hover:bg-green-700 focus:outline-none focus:ring-2 focus:ring-green-500 transition-colors duration-200">
-                        <i class="fas fa-truck mr-2"></i>Delivery Report
-                    </button>
-                    <button type="button" id="exportSalesBtn" 
-                            class="inline-flex items-center px-4 py-2 bg-purple-600 text-white text-sm font-medium rounded-lg hover:bg-purple-700 focus:outline-none focus:ring-2 focus:ring-purple-500 transition-colors duration-200">
-                        <i class="fas fa-chart-line mr-2"></i>Sales Report
-                    </button>
-                </div>
-            </div>
-        </div>
 
         <!-- Go to Delivery Section -->
         <div class="bg-white shadow rounded-lg p-6 mt-6">
@@ -154,74 +116,6 @@
             </div>
         </div>
 
-        <!-- Report Descriptions -->
-        <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mt-6">
-            <!-- Production Report -->
-            <div class="bg-white shadow rounded-lg p-6">
-                <div class="flex items-center mb-4">
-                    <div class="flex-shrink-0">
-                        <i class="fas fa-industry text-blue-600 text-2xl"></i>
-                    </div>
-                    <div class="ml-3">
-                        <h3 class="text-lg font-medium text-gray-900">Production Report</h3>
-                    </div>
-                </div>
-                <p class="text-sm text-gray-600 mb-4">
-                    Shows all products sold on the selected date with quantity, size, color, and customer details.
-                </p>
-                <ul class="text-xs text-gray-500 space-y-1">
-                    <li>• Product Name</li>
-                    <li>• Size & Color</li>
-                    <li>• Quantity Sold</li>
-                    <li>• Customer Information</li>
-                    <li>• Order ID</li>
-                </ul>
-            </div>
-
-            <!-- Delivery Report -->
-            <div class="bg-white shadow rounded-lg p-6">
-                <div class="flex items-center mb-4">
-                    <div class="flex-shrink-0">
-                        <i class="fas fa-truck text-green-600 text-2xl"></i>
-                    </div>
-                    <div class="ml-3">
-                        <h3 class="text-lg font-medium text-gray-900">Delivery Report</h3>
-                    </div>
-                </div>
-                <p class="text-sm text-gray-600 mb-4">
-                    Shows all orders marked as "Delivered" on the selected date with delivery details.
-                </p>
-                <ul class="text-xs text-gray-500 space-y-1">
-                    <li>• Customer Details</li>
-                    <li>• Delivery Address</li>
-                    <li>• Delivery Type</li>
-                    <li>• Product Information</li>
-                    <li>• Delivery Date</li>
-                </ul>
-            </div>
-
-            <!-- Sales Report -->
-            <div class="bg-white shadow rounded-lg p-6">
-                <div class="flex items-center mb-4">
-                    <div class="flex-shrink-0">
-                        <i class="fas fa-chart-line text-purple-600 text-2xl"></i>
-                    </div>
-                    <div class="ml-3">
-                        <h3 class="text-lg font-medium text-gray-900">Sales Report</h3>
-                    </div>
-                </div>
-                <p class="text-sm text-gray-600 mb-4">
-                    Comprehensive sales analysis with charts showing top-selling products and revenue breakdown.
-                </p>
-                <ul class="text-xs text-gray-500 space-y-1">
-                    <li>• Complete Sales Data</li>
-                    <li>• Payment Information</li>
-                    <li>• Top Products Chart</li>
-                    <li>• Revenue Analysis</li>
-                    <li>• Customer Insights</li>
-                </ul>
-            </div>
-        </div>
 
         <!-- Quick Stats -->
         <div class="bg-white shadow rounded-lg p-6 mt-6">
@@ -258,81 +152,12 @@
 
 {% block scripts %}
 <script>
-// Excel Export Functions
-function exportExcel(exportType) {
-    const selectedDate = document.getElementById('report_date').value;
-    
-    if (!selectedDate) {
-        alert('Please select a date for the report');
-        return;
-    }
-    
-    // Show loading state
-    const button = event.target;
-    const originalText = button.innerHTML;
-    button.innerHTML = '<i class="fas fa-spinner fa-spin mr-2"></i>Generating...';
-    button.disabled = true;
-    
-    // Show loading modal
-    document.getElementById('loadingModal').classList.remove('hidden');
-    
-    // Create download URL
-    let downloadUrl;
-    switch(exportType) {
-        case 'production':
-            downloadUrl = `/export_production_excel?date=${selectedDate}`;
-            break;
-        case 'delivery':
-            downloadUrl = `/export_delivery_excel?date=${selectedDate}`;
-            break;
-        case 'sales':
-            downloadUrl = `/export_sales_excel?date=${selectedDate}`;
-            break;
-        default:
-            alert('Invalid export type');
-            return;
-    }
-    
-    // Create temporary link and trigger download
-    const link = document.createElement('a');
-    link.href = downloadUrl;
-    link.style.display = 'none';
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    
-    // Hide loading modal and restore button
-    setTimeout(() => {
-        document.getElementById('loadingModal').classList.add('hidden');
-        button.innerHTML = originalText;
-        button.disabled = false;
-    }, 2000);
-}
 
 // Event listeners
 document.addEventListener('DOMContentLoaded', function() {
     // Set default date (today)
     const today = new Date();
-    document.getElementById('report_date').value = today.toISOString().split('T')[0];
     document.getElementById('delivery_date').value = today.toISOString().split('T')[0];
-    
-    // Export button handlers
-    document.getElementById('exportCsvBtn').addEventListener('click', function() {
-        // Simple CSV export - no date filtering needed
-        window.open('/export_simple_csv', '_blank');
-    });
-    
-    document.getElementById('exportProductionBtn').addEventListener('click', function() {
-        exportExcel('production');
-    });
-    
-    document.getElementById('exportDeliveryBtn').addEventListener('click', function() {
-        exportExcel('delivery');
-    });
-    
-    document.getElementById('exportSalesBtn').addEventListener('click', function() {
-        exportExcel('sales');
-    });
     
     // Go to Delivery button handler
     document.getElementById('goToDeliveryBtn').addEventListener('click', function() {
