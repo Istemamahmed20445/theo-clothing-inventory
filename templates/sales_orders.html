@@ -7,139 +7,238 @@
     <!-- Header -->
     <div class="flex justify-between items-center">
         <h1 class="text-2xl font-bold text-gray-900">Sales Orders</h1>
-        <a href="{{ url_for('sales') }}" class="bg-primary text-white px-4 py-2 rounded-lg hover:bg-blue-700">
-            <i class="fas fa-plus mr-2"></i>Create New Sale
-        </a>
+        <div class="flex items-center space-x-4">
+            <a href="{{ url_for('sales') }}" class="bg-primary text-white px-4 py-2 rounded-lg hover:bg-blue-700">
+                <i class="fas fa-plus mr-2"></i>Create Sale
+            </a>
+        </div>
     </div>
 
     <!-- Date Filter -->
     <div class="bg-white rounded-lg shadow p-6">
-        <h2 class="text-lg font-semibold text-gray-900 mb-4">Filter by Date</h2>
         <form method="GET" class="flex items-center space-x-4">
             <div>
-                <label for="dateFilter" class="block text-sm font-medium text-gray-700 mb-2">Select Date</label>
-                <input type="date" id="dateFilter" name="date" value="{{ selected_date }}" 
+                <label for="date" class="block text-sm font-medium text-gray-700 mb-2">Select Date</label>
+                <input type="date" id="date" name="date" value="{{ selected_date }}" 
                        class="px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary">
             </div>
             <div class="flex items-end">
                 <button type="submit" class="bg-primary text-white px-4 py-2 rounded-lg hover:bg-blue-700">
-                    <i class="fas fa-search mr-2"></i>Filter
+                    <i class="fas fa-filter mr-2"></i>Filter
                 </button>
             </div>
         </form>
     </div>
 
-    <!-- Sales Orders Table -->
+    <!-- Orders List -->
     <div class="bg-white rounded-lg shadow overflow-hidden">
-        <div class="px-6 py-4 border-b border-gray-200">
-            <h2 class="text-lg font-semibold text-gray-900">
-                Sales Orders for {{ selected_date }}
-                <span class="text-sm font-normal text-gray-500">({{ sales|length }} orders)</span>
-            </h2>
-        </div>
-        
-        {% if sales %}
-        <div class="overflow-x-auto">
-            <table class="min-w-full divide-y divide-gray-200">
-                <thead class="bg-gray-50">
-                    <tr>
-                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Order ID</th>
-                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Customer</th>
-                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Product</th>
-                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Details</th>
-                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Quantity</th>
-                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Unit Price</th>
-                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Total</th>
-                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Delivery</th>
-                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Time</th>
-                    </tr>
-                </thead>
-                <tbody class="bg-white divide-y divide-gray-200">
-                    {% for sale in sales %}
-                    <tr class="hover:bg-gray-50">
-                        <td class="px-6 py-4 whitespace-nowrap">
-                            <div class="text-sm font-medium text-gray-900">
-                                {% if sale.to_dict().order_id %}
-                                    {{ sale.to_dict().order_id }}
-                                {% else %}
-                                    <span class="text-gray-400">Single Item</span>
-                                {% endif %}
+        {% if orders %}
+        <!-- Orders Accordion -->
+        <div class="divide-y divide-gray-200">
+            {% for order in orders %}
+            <div class="order-accordion">
+                <!-- Order Header (Always Visible) -->
+                <div class="order-header p-6 hover:bg-gray-50 cursor-pointer" onclick="toggleOrder('{{ order.order_id }}')">
+                    <div class="flex items-center justify-between">
+                        <div class="flex-1">
+                            <div class="flex items-center space-x-4">
+                                <div class="flex items-center">
+                                    <i class="fas fa-chevron-right text-gray-400 transform transition-transform duration-200 order-chevron" id="chevron-{{ order.order_id }}"></i>
+                                </div>
+                                <div class="flex-1">
+                                    <div class="flex items-center space-x-6">
+                                        <div>
+                                            <h3 class="text-lg font-semibold text-gray-900">
+                                                {% if order.order_id.startswith('single_') %}
+                                                    Single Item Order
+                                                {% else %}
+                                                    {{ order.order_id }}
+                                                {% endif %}
+                                            </h3>
+                                            <div class="flex items-center space-x-4 mt-1">
+                                                <span class="text-sm text-gray-600">
+                                                    <i class="fas fa-user mr-1"></i>{{ order.customer_name }}
+                                                </span>
+                                                <span class="text-sm text-gray-600">
+                                                    <i class="fas fa-phone mr-1"></i>{{ order.customer_phone }}
+                                                </span>
+                                                <span class="text-sm text-gray-500">
+                                                    <i class="fas fa-clock mr-1"></i>{{ order.sale_date.strftime('%H:%M') if order.sale_date else 'N/A' }}
+                                                </span>
+                                            </div>
+                                        </div>
+                                        
+                                        <div class="text-right">
+                                            <div class="text-lg font-bold text-green-600">
+                                                ৳{{ "%.2f"|format(order.order_total) }}
+                                            </div>
+                                            <div class="text-sm text-gray-500">
+                                                {{ order.items|length }} item{{ 's' if order.items|length != 1 else '' }}
+                                            </div>
+                                        </div>
+                                    </div>
+                                    
+                                    <!-- Order Summary Row -->
+                                    <div class="mt-3 flex items-center space-x-6">
+                                        <!-- Delivery Info -->
+                                        <div>
+                                            {% if order.delivery_charge and order.delivery_charge > 0 %}
+                                                <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-800">
+                                                    <i class="fas fa-truck mr-1"></i>৳{{ "%.0f"|format(order.delivery_charge) }} - {{ order.delivery_option.replace('_', ' ').title() }}
+                                                </span>
+                                            {% else %}
+                                                <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-gray-100 text-gray-800">
+                                                    <i class="fas fa-hand-holding mr-1"></i>Pickup
+                                                </span>
+                                            {% endif %}
+                                        </div>
+                                        
+                                        <!-- Note Preview -->
+                                        {% if order.order_note %}
+                                        <div class="flex-1">
+                                            <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-yellow-100 text-yellow-800">
+                                                <i class="fas fa-sticky-note mr-1"></i>{{ order.order_note[:50] }}{{ '...' if order.order_note|length > 50 else '' }}
+                                            </span>
+                                        </div>
+                                        {% endif %}
+                                    </div>
+                                </div>
                             </div>
-                        </td>
-                        <td class="px-6 py-4 whitespace-nowrap">
-                            <div>
-                                <div class="text-sm font-medium text-gray-900">{{ sale.to_dict().customer_name }}</div>
-                                <div class="text-sm text-gray-500">{{ sale.to_dict().customer_phone }}</div>
-                                {% if sale.to_dict().customer_address %}
-                                <div class="text-xs text-gray-400">{{ sale.to_dict().customer_address }}</div>
-                                {% endif %}
-                                {% if sale.to_dict().order_note %}
-                                <div class="mt-2 p-2 bg-yellow-50 border border-yellow-200 rounded-lg">
-                                    <div class="flex items-start">
-                                        <i class="fas fa-sticky-note text-yellow-500 text-xs mt-0.5 mr-2"></i>
-                                        <div class="text-xs text-yellow-800">
-                                            <span class="font-medium">Note:</span> {{ sale.to_dict().order_note }}
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- Order Details (Collapsible) -->
+                <div class="order-details hidden bg-gray-50 border-t border-gray-200" id="details-{{ order.order_id }}">
+                    <div class="p-6">
+                        <!-- Customer Information -->
+                        <div class="mb-6">
+                            <h4 class="text-md font-semibold text-gray-900 mb-3">
+                                <i class="fas fa-user mr-2"></i>Customer Information
+                            </h4>
+                            <div class="bg-white p-4 rounded-lg border">
+                                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                    <div>
+                                        <label class="text-sm font-medium text-gray-700">Name:</label>
+                                        <p class="text-sm text-gray-900">{{ order.customer_name }}</p>
+                                    </div>
+                                    <div>
+                                        <label class="text-sm font-medium text-gray-700">Phone:</label>
+                                        <p class="text-sm text-gray-900">{{ order.customer_phone }}</p>
+                                    </div>
+                                    {% if order.customer_address %}
+                                    <div class="md:col-span-2">
+                                        <label class="text-sm font-medium text-gray-700">Address:</label>
+                                        <p class="text-sm text-gray-900">{{ order.customer_address }}</p>
+                                    </div>
+                                    {% endif %}
+                                </div>
+                                
+                                <!-- Full Note Display -->
+                                {% if order.order_note %}
+                                <div class="mt-4 pt-4 border-t border-gray-200">
+                                    <label class="text-sm font-medium text-gray-700">Order Note:</label>
+                                    <div class="mt-2 p-3 bg-yellow-50 border border-yellow-200 rounded-lg">
+                                        <div class="flex items-start">
+                                            <i class="fas fa-sticky-note text-yellow-500 text-sm mt-0.5 mr-2"></i>
+                                            <p class="text-sm text-yellow-800">{{ order.order_note }}</p>
                                         </div>
                                     </div>
                                 </div>
                                 {% endif %}
                             </div>
-                        </td>
-                        <td class="px-6 py-4 whitespace-nowrap">
-                            <div class="text-sm font-medium text-gray-900">{{ sale.to_dict().product_name }}</div>
-                            <div class="text-sm text-gray-500">{{ sale.to_dict().category }}</div>
-                        </td>
-                        <td class="px-6 py-4 whitespace-nowrap">
-                            <div class="text-sm text-gray-900">
-                                {% if sale.to_dict().size %}
-                                <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-blue-100 text-blue-800">
-                                    {{ sale.to_dict().size }}
-                                </span>
-                                {% endif %}
-                                {% if sale.to_dict().color %}
-                                <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-purple-100 text-purple-800 ml-1">
-                                    {{ sale.to_dict().color }}
-                                </span>
-                                {% endif %}
+                        </div>
+                        
+                        <!-- Order Items -->
+                        <div class="mb-6">
+                            <h4 class="text-md font-semibold text-gray-900 mb-3">
+                                <i class="fas fa-shopping-bag mr-2"></i>Order Items ({{ order.items|length }})
+                            </h4>
+                            <div class="overflow-x-auto">
+                                <table class="min-w-full bg-white rounded-lg border">
+                                    <thead class="bg-gray-50">
+                                        <tr>
+                                            <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Product</th>
+                                            <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Details</th>
+                                            <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Quantity</th>
+                                            <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Unit Price</th>
+                                            <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Total</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody class="divide-y divide-gray-200">
+                                        {% for item in order.items %}
+                                        <tr class="hover:bg-gray-50">
+                                            <td class="px-4 py-3">
+                                                <div class="text-sm font-medium text-gray-900">{{ item.product_name }}</div>
+                                            </td>
+                                            <td class="px-4 py-3">
+                                                <div class="flex flex-wrap gap-1">
+                                                    {% if item.category %}
+                                                    <span class="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-gray-100 text-gray-800">
+                                                        {{ item.category }}
+                                                    </span>
+                                                    {% endif %}
+                                                    {% if item.size %}
+                                                    <span class="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-blue-100 text-blue-800">
+                                                        {{ item.size }}
+                                                    </span>
+                                                    {% endif %}
+                                                    {% if item.color %}
+                                                    <span class="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-purple-100 text-purple-800">
+                                                        {{ item.color }}
+                                                    </span>
+                                                    {% endif %}
+                                                </div>
+                                            </td>
+                                            <td class="px-4 py-3 text-sm text-gray-900">
+                                                {{ item.quantity }}
+                                            </td>
+                                            <td class="px-4 py-3 text-sm text-gray-900">
+                                                ৳{{ "%.2f"|format(item.unit_price) }}
+                                            </td>
+                                            <td class="px-4 py-3 text-sm font-medium text-gray-900">
+                                                ৳{{ "%.2f"|format(item.total_price) }}
+                                            </td>
+                                        </tr>
+                                        {% endfor %}
+                                    </tbody>
+                                </table>
                             </div>
-                        </td>
-                        <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
-                            {{ sale.to_dict().quantity }}
-                        </td>
-                        <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
-                            ৳{{ "%.2f"|format(sale.to_dict().unit_price) }}
-                        </td>
-                        <td class="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">
-                            ৳{{ "%.2f"|format(sale.to_dict().total_price) }}
-                        </td>
-                        <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
-                            {% if sale.to_dict().delivery_charge and sale.to_dict().delivery_charge > 0 %}
-                                <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-800">
-                                    ৳{{ "%.0f"|format(sale.to_dict().delivery_charge) }}
-                                </span>
-                                <div class="text-xs text-gray-500 mt-1">
-                                    {{ sale.to_dict().delivery_option.replace('_', ' ').title() }}
+                        </div>
+                        
+                        <!-- Order Summary -->
+                        <div class="bg-white p-4 rounded-lg border">
+                            <h4 class="text-md font-semibold text-gray-900 mb-3">
+                                <i class="fas fa-calculator mr-2"></i>Order Summary
+                            </h4>
+                            <div class="space-y-2">
+                                <div class="flex justify-between text-sm">
+                                    <span class="text-gray-600">Subtotal:</span>
+                                    <span class="text-gray-900">৳{{ "%.2f"|format(order.order_total - order.delivery_charge) }}</span>
                                 </div>
-                            {% else %}
-                                <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-gray-100 text-gray-800">
-                                    Pickup
-                                </span>
-                            {% endif %}
-                        </td>
-                        <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
-                            {{ sale.to_dict().sale_date.strftime('%H:%M') if sale.to_dict().sale_date else 'N/A' }}
-                        </td>
-                    </tr>
-                    {% endfor %}
-                </tbody>
-            </table>
+                                {% if order.delivery_charge and order.delivery_charge > 0 %}
+                                <div class="flex justify-between text-sm">
+                                    <span class="text-gray-600">Delivery Charge:</span>
+                                    <span class="text-gray-900">৳{{ "%.2f"|format(order.delivery_charge) }}</span>
+                                </div>
+                                {% endif %}
+                                <div class="flex justify-between text-lg font-semibold pt-2 border-t border-gray-200">
+                                    <span class="text-gray-900">Total:</span>
+                                    <span class="text-green-600">৳{{ "%.2f"|format(order.order_total) }}</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            {% endfor %}
         </div>
         
         <!-- Summary -->
         <div class="bg-gray-50 px-6 py-4 border-t border-gray-200">
             <div class="flex justify-between items-center">
                 <div class="text-sm text-gray-600">
-                    Total Items: <span class="font-medium">{{ sales|length }}</span>
+                    Total Orders: <span class="font-medium">{{ orders|length }}</span>
                 </div>
                 <div class="text-sm text-gray-600">
                     Total Revenue: <span class="font-medium text-green-600">৳{{ "%.2f"|format(total_revenue) }}</span>
@@ -151,10 +250,7 @@
         <div class="text-center py-12">
             <i class="fas fa-receipt text-6xl text-gray-300 mb-4"></i>
             <h3 class="text-lg font-medium text-gray-900 mb-2">No sales orders found</h3>
-            <p class="text-gray-500 mb-4">No sales orders were found for {{ selected_date }}</p>
-            <a href="{{ url_for('sales') }}" class="bg-primary text-white px-4 py-2 rounded-lg hover:bg-blue-700">
-                <i class="fas fa-plus mr-2"></i>Create First Sale
-            </a>
+            <p class="text-gray-500">No orders were found for the selected date.</p>
         </div>
         {% endif %}
     </div>
@@ -163,9 +259,28 @@
 
 {% block scripts %}
 <script>
-// Auto-submit form when date changes
-document.getElementById('dateFilter').addEventListener('change', function() {
-    this.form.submit();
+function toggleOrder(orderId) {
+    const details = document.getElementById(`details-${orderId}`);
+    const chevron = document.getElementById(`chevron-${orderId}`);
+    
+    if (details.classList.contains('hidden')) {
+        // Expand
+        details.classList.remove('hidden');
+        chevron.style.transform = 'rotate(90deg)';
+    } else {
+        // Collapse
+        details.classList.add('hidden');
+        chevron.style.transform = 'rotate(0deg)';
+    }
+}
+
+// Auto-expand first order for better UX
+document.addEventListener('DOMContentLoaded', function() {
+    const firstOrder = document.querySelector('.order-accordion');
+    if (firstOrder) {
+        const firstOrderId = firstOrder.querySelector('.order-header').getAttribute('onclick').match(/'([^']+)'/)[1];
+        toggleOrder(firstOrderId);
+    }
 });
 </script>
 {% endblock %}

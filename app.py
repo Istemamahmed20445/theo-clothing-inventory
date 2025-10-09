@@ -1185,10 +1185,55 @@ def sales_orders():
     sales_query = sales_ref.where('sale_date', '>=', start_date).where('sale_date', '<=', end_date).order_by('sale_date', direction=firestore.Query.DESCENDING)
     sales = list(sales_query.stream())
     
-    # Calculate total revenue
-    total_revenue = sum([sale.to_dict().get('total_price', 0) for sale in sales])
+    # Group sales by order_id
+    orders = {}
+    total_revenue = 0
     
-    return render_template('sales_orders.html', sales=sales, selected_date=date_filter, total_revenue=total_revenue)
+    for sale in sales:
+        sale_data = sale.to_dict()
+        order_id = sale_data.get('order_id', f"single_{sale.id}")
+        
+        if order_id not in orders:
+            orders[order_id] = {
+                'order_id': order_id,
+                'customer_name': sale_data.get('customer_name', 'Unknown'),
+                'customer_phone': sale_data.get('customer_phone', ''),
+                'customer_address': sale_data.get('customer_address', ''),
+                'order_note': sale_data.get('order_note', ''),
+                'delivery_option': sale_data.get('delivery_option', 'no_delivery'),
+                'delivery_charge': sale_data.get('delivery_charge', 0),
+                'subtotal': sale_data.get('subtotal', 0),
+                'sale_date': sale_data.get('sale_date'),
+                'created_by': sale_data.get('created_by', ''),
+                'items': [],
+                'order_total': 0
+            }
+        
+        # Add item to order
+        orders[order_id]['items'].append({
+            'id': sale.id,
+            'product_name': sale_data.get('product_name', 'Unknown'),
+            'category': sale_data.get('category', ''),
+            'size': sale_data.get('size', ''),
+            'color': sale_data.get('color', ''),
+            'quantity': sale_data.get('quantity', 1),
+            'unit_price': sale_data.get('unit_price', 0),
+            'total_price': sale_data.get('total_price', 0)
+        })
+        
+        # Update order total
+        orders[order_id]['order_total'] += sale_data.get('total_price', 0)
+    
+    # Add delivery charge to order total
+    for order_id, order_data in orders.items():
+        order_data['order_total'] += order_data.get('delivery_charge', 0)
+        total_revenue += order_data['order_total']
+    
+    # Convert to list and sort by sale_date (most recent first)
+    orders_list = list(orders.values())
+    orders_list.sort(key=lambda x: x.get('sale_date', datetime.min), reverse=True)
+    
+    return render_template('sales_orders.html', orders=orders_list, selected_date=date_filter, total_revenue=total_revenue)
 
 @app.route('/import_excel', methods=['GET', 'POST'])
 def import_excel():
