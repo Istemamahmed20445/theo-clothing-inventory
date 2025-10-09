@@ -1,0 +1,232 @@
+{% extends "base.html" %}
+
+{% block title %}Reports - THEO CLOTHING{% endblock %}
+
+{% block content %}
+<div class="min-h-screen bg-gray-50 py-6">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <!-- Header -->
+        <div class="bg-white shadow rounded-lg mb-6">
+            <div class="px-6 py-4 border-b border-gray-200">
+                <div class="flex items-center justify-between">
+                    <div>
+                        <h1 class="text-2xl font-bold text-gray-900">
+                            <i class="fas fa-chart-bar mr-2"></i>Reports & Analytics
+                        </h1>
+                        <p class="text-sm text-gray-600 mt-1">Generate Excel reports for business analysis</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Reports Section -->
+        <div class="bg-white shadow rounded-lg p-6">
+            <div class="flex flex-col lg:flex-row lg:items-center lg:space-x-4 space-y-4 lg:space-y-0">
+                <div class="flex-grow">
+                    <h3 class="text-lg font-medium text-gray-900 mb-2">
+                        <i class="fas fa-file-excel mr-2 text-green-600"></i>Excel Reports
+                    </h3>
+                    <p class="text-sm text-gray-600">Select date and choose report type</p>
+                </div>
+                
+                <!-- Date Filter -->
+                <div>
+                    <label for="report_date" class="block text-sm font-medium text-gray-700 mb-2">Report Date</label>
+                    <input type="date" id="report_date" name="report_date" 
+                           class="px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary">
+                </div>
+                
+                <!-- Export Buttons -->
+                <div class="flex flex-col sm:flex-row space-y-2 sm:space-y-0 sm:space-x-3">
+                    <button type="button" id="exportProductionBtn" 
+                            class="inline-flex items-center px-4 py-2 bg-blue-600 text-white text-sm font-medium rounded-lg hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 transition-colors duration-200">
+                        <i class="fas fa-industry mr-2"></i>Production Report
+                    </button>
+                    <button type="button" id="exportDeliveryBtn" 
+                            class="inline-flex items-center px-4 py-2 bg-green-600 text-white text-sm font-medium rounded-lg hover:bg-green-700 focus:outline-none focus:ring-2 focus:ring-green-500 transition-colors duration-200">
+                        <i class="fas fa-truck mr-2"></i>Delivery Report
+                    </button>
+                    <button type="button" id="exportSalesBtn" 
+                            class="inline-flex items-center px-4 py-2 bg-purple-600 text-white text-sm font-medium rounded-lg hover:bg-purple-700 focus:outline-none focus:ring-2 focus:ring-purple-500 transition-colors duration-200">
+                        <i class="fas fa-chart-line mr-2"></i>Sales Report
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Report Descriptions -->
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mt-6">
+            <!-- Production Report -->
+            <div class="bg-white shadow rounded-lg p-6">
+                <div class="flex items-center mb-4">
+                    <div class="flex-shrink-0">
+                        <i class="fas fa-industry text-blue-600 text-2xl"></i>
+                    </div>
+                    <div class="ml-3">
+                        <h3 class="text-lg font-medium text-gray-900">Production Report</h3>
+                    </div>
+                </div>
+                <p class="text-sm text-gray-600 mb-4">
+                    Shows all products sold on the selected date with quantity, size, color, and customer details.
+                </p>
+                <ul class="text-xs text-gray-500 space-y-1">
+                    <li>• Product Name</li>
+                    <li>• Size & Color</li>
+                    <li>• Quantity Sold</li>
+                    <li>• Customer Information</li>
+                    <li>• Order ID</li>
+                </ul>
+            </div>
+
+            <!-- Delivery Report -->
+            <div class="bg-white shadow rounded-lg p-6">
+                <div class="flex items-center mb-4">
+                    <div class="flex-shrink-0">
+                        <i class="fas fa-truck text-green-600 text-2xl"></i>
+                    </div>
+                    <div class="ml-3">
+                        <h3 class="text-lg font-medium text-gray-900">Delivery Report</h3>
+                    </div>
+                </div>
+                <p class="text-sm text-gray-600 mb-4">
+                    Shows all orders marked as "Delivered" on the selected date with delivery details.
+                </p>
+                <ul class="text-xs text-gray-500 space-y-1">
+                    <li>• Customer Details</li>
+                    <li>• Delivery Address</li>
+                    <li>• Delivery Type</li>
+                    <li>• Product Information</li>
+                    <li>• Delivery Date</li>
+                </ul>
+            </div>
+
+            <!-- Sales Report -->
+            <div class="bg-white shadow rounded-lg p-6">
+                <div class="flex items-center mb-4">
+                    <div class="flex-shrink-0">
+                        <i class="fas fa-chart-line text-purple-600 text-2xl"></i>
+                    </div>
+                    <div class="ml-3">
+                        <h3 class="text-lg font-medium text-gray-900">Sales Report</h3>
+                    </div>
+                </div>
+                <p class="text-sm text-gray-600 mb-4">
+                    Comprehensive sales analysis with charts showing top-selling products and revenue breakdown.
+                </p>
+                <ul class="text-xs text-gray-500 space-y-1">
+                    <li>• Complete Sales Data</li>
+                    <li>• Payment Information</li>
+                    <li>• Top Products Chart</li>
+                    <li>• Revenue Analysis</li>
+                    <li>• Customer Insights</li>
+                </ul>
+            </div>
+        </div>
+
+        <!-- Quick Stats -->
+        <div class="bg-white shadow rounded-lg p-6 mt-6">
+            <h3 class="text-lg font-medium text-gray-900 mb-4">
+                <i class="fas fa-info-circle mr-2"></i>Report Information
+            </h3>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm text-gray-600">
+                <div>
+                    <p><strong>File Format:</strong> Excel (.xlsx)</p>
+                    <p><strong>Download:</strong> Immediate</p>
+                </div>
+                <div>
+                    <p><strong>Data Source:</strong> Firebase Cloud Database</p>
+                    <p><strong>Update Frequency:</strong> Real-time</p>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Loading Modal -->
+<div id="loadingModal" class="fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full hidden">
+    <div class="relative top-20 mx-auto p-5 border w-96 shadow-lg rounded-md bg-white">
+        <div class="mt-3 text-center">
+            <div class="mx-auto flex items-center justify-center h-12 w-12 rounded-full bg-blue-100">
+                <i class="fas fa-spinner fa-spin text-blue-600"></i>
+            </div>
+            <h3 class="text-lg font-medium text-gray-900 mt-2">Generating Report</h3>
+            <p class="text-sm text-gray-500 mt-1">Please wait while we prepare your Excel file...</p>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+// Excel Export Functions
+function exportExcel(exportType) {
+    const selectedDate = document.getElementById('report_date').value;
+    
+    if (!selectedDate) {
+        alert('Please select a date for the report');
+        return;
+    }
+    
+    // Show loading state
+    const button = event.target;
+    const originalText = button.innerHTML;
+    button.innerHTML = '<i class="fas fa-spinner fa-spin mr-2"></i>Generating...';
+    button.disabled = true;
+    
+    // Show loading modal
+    document.getElementById('loadingModal').classList.remove('hidden');
+    
+    // Create download URL
+    let downloadUrl;
+    switch(exportType) {
+        case 'production':
+            downloadUrl = `/export_production_excel?date=${selectedDate}`;
+            break;
+        case 'delivery':
+            downloadUrl = `/export_delivery_excel?date=${selectedDate}`;
+            break;
+        case 'sales':
+            downloadUrl = `/export_sales_excel?date=${selectedDate}`;
+            break;
+        default:
+            alert('Invalid export type');
+            return;
+    }
+    
+    // Create temporary link and trigger download
+    const link = document.createElement('a');
+    link.href = downloadUrl;
+    link.style.display = 'none';
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    
+    // Hide loading modal and restore button
+    setTimeout(() => {
+        document.getElementById('loadingModal').classList.add('hidden');
+        button.innerHTML = originalText;
+        button.disabled = false;
+    }, 2000);
+}
+
+// Event listeners
+document.addEventListener('DOMContentLoaded', function() {
+    // Set default date (today)
+    const today = new Date();
+    document.getElementById('report_date').value = today.toISOString().split('T')[0];
+    
+    // Export button handlers
+    document.getElementById('exportProductionBtn').addEventListener('click', function() {
+        exportExcel('production');
+    });
+    
+    document.getElementById('exportDeliveryBtn').addEventListener('click', function() {
+        exportExcel('delivery');
+    });
+    
+    document.getElementById('exportSalesBtn').addEventListener('click', function() {
+        exportExcel('sales');
+    });
+});
+</script>
+{% endblock %}

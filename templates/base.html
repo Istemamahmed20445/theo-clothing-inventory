@@ -102,6 +102,11 @@
                     </a>
                     {% endif %}
                     
+                    <a href="{{ url_for('reports') }}" class="flex items-center px-4 py-2 text-gray-700 hover:bg-gray-100 rounded-lg">
+                        <i class="fas fa-chart-bar mr-3"></i>
+                        Reports
+                    </a>
+                    
                     {% if session.permissions.import_data %}
                     <a href="{{ url_for('import_excel') }}" class="flex items-center px-4 py-2 text-gray-700 hover:bg-gray-100 rounded-lg">
                         <i class="fas fa-file-excel mr-3"></i>
