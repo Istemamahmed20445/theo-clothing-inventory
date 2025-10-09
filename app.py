@@ -9,6 +9,7 @@ import barcode
 from barcode.writer import ImageWriter
 from PIL import Image
 import io
+from io import BytesIO
 import base64
 from werkzeug.utils import secure_filename
 import json
