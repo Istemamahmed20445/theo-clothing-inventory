@@ -2945,9 +2945,7 @@ def export_production_excel():
                         'Size': size_name,
                         'Color': color_name,
                         'Quantity Sold': sale_data.get('quantity', 0),
-                        'Date Sold': sale_date.strftime('%Y-%m-%d'),
-                        'Customer': sale_data.get('customer_name', ''),
-                        'Order ID': sale_data.get('order_id', '')
+                        'Date Sold': sale_date.strftime('%Y-%m-%d')
                     })
         
         
