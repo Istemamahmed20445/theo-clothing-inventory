@@ -2469,15 +2469,16 @@ def get_name_from_id(collection_name, doc_id):
 @app.route('/export_production_excel')
 def export_production_excel():
     try:
-        start_date = request.args.get('start_date')
-        end_date = request.args.get('end_date')
+        selected_date = request.args.get('date')
         
-        if not start_date or not end_date:
-            return jsonify({'error': 'Start date and end date are required'}), 400
+        if not selected_date:
+            return jsonify({'error': 'Date is required'}), 400
         
-        # Convert dates to datetime objects
-        start_dt = datetime.strptime(start_date, '%Y-%m-%d')
-        end_dt = datetime.strptime(end_date, '%Y-%m-%d')
+        # Convert date to datetime object
+        selected_dt = datetime.strptime(selected_date, '%Y-%m-%d')
+        # Create start and end of day
+        start_dt = selected_dt.replace(hour=0, minute=0, second=0, microsecond=0)
+        end_dt = selected_dt.replace(hour=23, minute=59, second=59, microsecond=999999)
         
         # Query sales records (sold items) within date range
         sales_ref = db.collection('sales')
@@ -2493,12 +2494,21 @@ def export_production_excel():
             # Check if sale was made within date range
             if 'created_at' in sale_data:
                 sold_at = sale_data['created_at']
+                
+                # Handle different timestamp formats
                 if isinstance(sold_at, str):
                     sold_at = datetime.fromisoformat(sold_at.replace('Z', '+00:00'))
                 elif hasattr(sold_at, 'timestamp'):
                     sold_at = datetime.fromtimestamp(sold_at.timestamp())
+                elif hasattr(sold_at, 'date'):
+                    sold_at = sold_at.date()
+                    sold_at = datetime.combine(sold_at, datetime.min.time())
                 
-                if start_dt <= sold_at <= end_dt:
+                # Convert to date for comparison
+                sold_date = sold_at.date() if hasattr(sold_at, 'date') else sold_at
+                selected_date_obj = selected_dt.date()
+                
+                if sold_date == selected_date_obj:
                     # Get product details
                     product_name = sale_data.get('product_name', '')
                     size_name = get_name_from_id('sizes', sale_data.get('size'))
@@ -2552,7 +2562,7 @@ def export_production_excel():
         output.seek(0)
         
         # Generate filename
-        filename = f"Production_Report_{start_date}_to_{end_date}.xlsx"
+        filename = f"Production_Report_{selected_date}.xlsx"
         
         return send_file(
             output,
@@ -2567,15 +2577,16 @@ def export_production_excel():
 @app.route('/export_delivery_excel')
 def export_delivery_excel():
     try:
-        start_date = request.args.get('start_date')
-        end_date = request.args.get('end_date')
+        selected_date = request.args.get('date')
         
-        if not start_date or not end_date:
-            return jsonify({'error': 'Start date and end date are required'}), 400
+        if not selected_date:
+            return jsonify({'error': 'Date is required'}), 400
         
-        # Convert dates to datetime objects
-        start_dt = datetime.strptime(start_date, '%Y-%m-%d')
-        end_dt = datetime.strptime(end_date, '%Y-%m-%d')
+        # Convert date to datetime object
+        selected_dt = datetime.strptime(selected_date, '%Y-%m-%d')
+        # Create start and end of day
+        start_dt = selected_dt.replace(hour=0, minute=0, second=0, microsecond=0)
+        end_dt = selected_dt.replace(hour=23, minute=59, second=59, microsecond=999999)
         
         # Query delivered orders within date range
         sales_ref = db.collection('sales')
@@ -2593,12 +2604,21 @@ def export_delivery_excel():
                 # Check if order was delivered within date range
                 if 'status_updated_at' in sale_data:
                     delivered_at = sale_data['status_updated_at']
+                    
+                    # Handle different timestamp formats
                     if isinstance(delivered_at, str):
                         delivered_at = datetime.fromisoformat(delivered_at.replace('Z', '+00:00'))
                     elif hasattr(delivered_at, 'timestamp'):
                         delivered_at = datetime.fromtimestamp(delivered_at.timestamp())
+                    elif hasattr(delivered_at, 'date'):
+                        delivered_at = delivered_at.date()
+                        delivered_at = datetime.combine(delivered_at, datetime.min.time())
                     
-                    if start_dt <= delivered_at <= end_dt:
+                    # Convert to date for comparison
+                    delivered_date = delivered_at.date() if hasattr(delivered_at, 'date') else delivered_at
+                    selected_date_obj = selected_dt.date()
+                    
+                    if delivered_date == selected_date_obj:
                         # Get product details
                         product_name = sale_data.get('product_name', '')
                         size_name = get_name_from_id('sizes', sale_data.get('size'))
@@ -2658,7 +2678,7 @@ def export_delivery_excel():
         output.seek(0)
         
         # Generate filename
-        filename = f"Delivery_Report_{start_date}_to_{end_date}.xlsx"
+        filename = f"Delivery_Report_{selected_date}.xlsx"
         
         return send_file(
             output,
@@ -2673,15 +2693,16 @@ def export_delivery_excel():
 @app.route('/export_sales_excel')
 def export_sales_excel():
     try:
-        start_date = request.args.get('start_date')
-        end_date = request.args.get('end_date')
+        selected_date = request.args.get('date')
         
-        if not start_date or not end_date:
-            return jsonify({'error': 'Start date and end date are required'}), 400
+        if not selected_date:
+            return jsonify({'error': 'Date is required'}), 400
         
-        # Convert dates to datetime objects
-        start_dt = datetime.strptime(start_date, '%Y-%m-%d')
-        end_dt = datetime.strptime(end_date, '%Y-%m-%d')
+        # Convert date to datetime object
+        selected_dt = datetime.strptime(selected_date, '%Y-%m-%d')
+        # Create start and end of day
+        start_dt = selected_dt.replace(hour=0, minute=0, second=0, microsecond=0)
+        end_dt = selected_dt.replace(hour=23, minute=59, second=59, microsecond=999999)
         
         # Query all sales within date range
         sales_ref = db.collection('sales')
@@ -2698,12 +2719,21 @@ def export_sales_excel():
             # Check if order was created within date range
             if 'created_at' in sale_data:
                 created_at = sale_data['created_at']
+                
+                # Handle different timestamp formats
                 if isinstance(created_at, str):
                     created_at = datetime.fromisoformat(created_at.replace('Z', '+00:00'))
                 elif hasattr(created_at, 'timestamp'):
                     created_at = datetime.fromtimestamp(created_at.timestamp())
+                elif hasattr(created_at, 'date'):
+                    created_at = created_at.date()
+                    created_at = datetime.combine(created_at, datetime.min.time())
                 
-                if start_dt <= created_at <= end_dt:
+                # Convert to date for comparison
+                created_date = created_at.date() if hasattr(created_at, 'date') else created_at
+                selected_date_obj = selected_dt.date()
+                
+                if created_date == selected_date_obj:
                     # Get product details
                     product_name = sale_data.get('product_name', '')
                     size_name = get_name_from_id('sizes', sale_data.get('size'))
@@ -2862,7 +2892,7 @@ def export_sales_excel():
         output.seek(0)
         
         # Generate filename
-        filename = f"Sales_Report_{start_date}_to_{end_date}.xlsx"
+        filename = f"Sales_Report_{selected_date}.xlsx"
         
         return send_file(
             output,

@@ -31,16 +31,11 @@
                     </div>
                 </div>
                 
-                <!-- Date Range Filter for Excel Export -->
+                <!-- Date Filter for Excel Export -->
                 <div>
-                    <label for="date_range" class="block text-sm font-medium text-gray-700 mb-2">Date Range for Export</label>
-                    <div class="flex space-x-2">
-                        <input type="date" id="start_date" name="start_date" 
-                               class="px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary">
-                        <span class="flex items-center text-gray-500">to</span>
-                        <input type="date" id="end_date" name="end_date" 
-                               class="px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary">
-                    </div>
+                    <label for="export_date" class="block text-sm font-medium text-gray-700 mb-2">Date for Export</label>
+                    <input type="date" id="export_date" name="export_date" 
+                           class="px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary">
                 </div>
                 
                 <!-- Search Filter -->
@@ -72,7 +67,7 @@
                         <h3 class="text-lg font-medium text-gray-900 mb-2">
                             <i class="fas fa-file-excel mr-2 text-green-600"></i>Export Reports
                         </h3>
-                        <p class="text-sm text-gray-600">Select date range and choose export type</p>
+                        <p class="text-sm text-gray-600">Select date and choose export type</p>
                     </div>
                     <div class="flex flex-col sm:flex-row space-y-2 sm:space-y-0 sm:space-x-3">
                         <button type="button" id="exportProductionBtn" 
@@ -871,16 +866,10 @@ function downloadReceiptPDF(orderId) {
 
 // Excel Export Functions
 function exportExcel(exportType) {
-    const startDate = document.getElementById('start_date').value;
-    const endDate = document.getElementById('end_date').value;
+    const selectedDate = document.getElementById('export_date').value;
     
-    if (!startDate || !endDate) {
-        alert('Please select both start date and end date for export');
-        return;
-    }
-    
-    if (new Date(startDate) > new Date(endDate)) {
-        alert('Start date cannot be after end date');
+    if (!selectedDate) {
+        alert('Please select a date for export');
         return;
     }
     
@@ -894,13 +883,13 @@ function exportExcel(exportType) {
     let downloadUrl;
     switch(exportType) {
         case 'production':
-            downloadUrl = `/export_production_excel?start_date=${startDate}&end_date=${endDate}`;
+            downloadUrl = `/export_production_excel?date=${selectedDate}`;
             break;
         case 'delivery':
-            downloadUrl = `/export_delivery_excel?start_date=${startDate}&end_date=${endDate}`;
+            downloadUrl = `/export_delivery_excel?date=${selectedDate}`;
             break;
         case 'sales':
-            downloadUrl = `/export_sales_excel?start_date=${startDate}&end_date=${endDate}`;
+            downloadUrl = `/export_sales_excel?date=${selectedDate}`;
             break;
         default:
             alert('Invalid export type');
@@ -937,12 +926,9 @@ document.addEventListener('DOMContentLoaded', function() {
         exportExcel('sales');
     });
     
-    // Set default date range (last 7 days)
+    // Set default date (today)
     const today = new Date();
-    const weekAgo = new Date(today.getTime() - 7 * 24 * 60 * 60 * 1000);
-    
-    document.getElementById('end_date').value = today.toISOString().split('T')[0];
-    document.getElementById('start_date').value = weekAgo.toISOString().split('T')[0];
+    document.getElementById('export_date').value = today.toISOString().split('T')[0];
     
     // Auto-expand first order for better UX
     const firstOrder = document.querySelector('.order-accordion');
