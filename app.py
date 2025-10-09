@@ -1718,6 +1718,7 @@ def customer_orders(customer_id):
         return jsonify({'error': 'Failed to fetch customer orders'}), 500
 
 @app.route('/api/top_customers')
+@login_required
 def top_customers():
     if 'user_id' not in session:
         return jsonify({'error': 'Unauthorized'}), 401
