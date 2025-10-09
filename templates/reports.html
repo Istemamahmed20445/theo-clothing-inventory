@@ -127,6 +127,33 @@
             </div>
         </div>
 
+        <!-- Go to Delivery Section -->
+        <div class="bg-white shadow rounded-lg p-6 mt-6">
+            <div class="flex flex-col lg:flex-row lg:items-center lg:space-x-4 space-y-4 lg:space-y-0">
+                <div class="flex-grow">
+                    <h3 class="text-lg font-medium text-gray-900 mb-2">
+                        <i class="fas fa-route mr-2 text-red-600"></i>Go to Delivery
+                    </h3>
+                    <p class="text-sm text-gray-600">Enhanced delivery report with route optimization and delivery checklist</p>
+                </div>
+                
+                <!-- Date Filter -->
+                <div>
+                    <label for="delivery_date" class="block text-sm font-medium text-gray-700 mb-2">Delivery Date</label>
+                    <input type="date" id="delivery_date" name="delivery_date" 
+                           class="px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary">
+                </div>
+                
+                <!-- Go to Delivery Button -->
+                <div>
+                    <button type="button" id="goToDeliveryBtn" 
+                            class="inline-flex items-center px-6 py-2 bg-red-600 text-white text-sm font-medium rounded-lg hover:bg-red-700 focus:outline-none focus:ring-2 focus:ring-red-500 transition-colors duration-200">
+                        <i class="fas fa-route mr-2"></i>Go to Delivery
+                    </button>
+                </div>
+            </div>
+        </div>
+
         <!-- Report Descriptions -->
         <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mt-6">
             <!-- Production Report -->
@@ -287,6 +314,7 @@ document.addEventListener('DOMContentLoaded', function() {
     // Set default date (today)
     const today = new Date();
     document.getElementById('report_date').value = today.toISOString().split('T')[0];
+    document.getElementById('delivery_date').value = today.toISOString().split('T')[0];
     
     // Export button handlers
     document.getElementById('exportCsvBtn').addEventListener('click', function() {
@@ -304,6 +332,39 @@ document.addEventListener('DOMContentLoaded', function() {
     
     document.getElementById('exportSalesBtn').addEventListener('click', function() {
         exportExcel('sales');
+    });
+    
+    // Go to Delivery button handler
+    document.getElementById('goToDeliveryBtn').addEventListener('click', function() {
+        const selectedDate = document.getElementById('delivery_date').value;
+        
+        if (!selectedDate) {
+            alert('Please select a delivery date');
+            return;
+        }
+        
+        // Show loading state
+        const button = event.target;
+        const originalText = button.innerHTML;
+        button.innerHTML = '<i class="fas fa-spinner fa-spin mr-2"></i>Generating...';
+        button.disabled = true;
+        
+        // Create download URL
+        const downloadUrl = `/export_delivery_route?date=${selectedDate}`;
+        
+        // Create temporary link and trigger download
+        const link = document.createElement('a');
+        link.href = downloadUrl;
+        link.style.display = 'none';
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        
+        // Reset button state after a delay
+        setTimeout(() => {
+            button.innerHTML = originalText;
+            button.disabled = false;
+        }, 2000);
     });
 });
 </script>

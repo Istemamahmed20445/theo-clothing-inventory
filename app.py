@@ -1982,6 +1982,202 @@ def update_order():
     except Exception as e:
         return jsonify({'error': str(e)}), 500
 
+@app.route('/export_delivery_route')
+def export_delivery_route():
+    """Enhanced delivery report with route optimization and delivery checklist"""
+    try:
+        selected_date = request.args.get('date')
+        
+        if not selected_date:
+            return jsonify({'error': 'Date is required'}), 400
+        
+        # Convert date to datetime object
+        selected_dt = datetime.strptime(selected_date, '%Y-%m-%d')
+        
+        # Get all delivered orders for the selected date
+        sales_ref = db.collection('sales')
+        delivered_orders = []
+        
+        for doc in sales_ref.stream():
+            sale_data = doc.to_dict()
+            
+            # Only include delivered orders
+            if sale_data.get('status') == 'delivered':
+                # Extract date from order_id as primary method
+                order_id = sale_data.get('order_id', '')
+                delivery_date = None
+                
+                if order_id.startswith('ORDER') and len(order_id) >= 13:
+                    try:
+                        date_str = order_id[5:13]  # Extract "20251009" from "ORDER20251009150400"
+                        delivery_date = datetime.strptime(date_str, '%Y%m%d').date()
+                    except ValueError:
+                        pass
+                
+                # Fallback to status_updated_at
+                if not delivery_date:
+                    status_updated_at = sale_data.get('status_updated_at')
+                    if status_updated_at:
+                        if hasattr(status_updated_at, 'timestamp'):
+                            delivery_date = datetime.fromtimestamp(status_updated_at.timestamp()).date()
+                        elif isinstance(status_updated_at, str):
+                            delivery_date = datetime.fromisoformat(status_updated_at.replace('Z', '+00:00')).date()
+                
+                # If date matches selected date, include in report
+                if delivery_date == selected_dt.date():
+                    # Get product details
+                    product_name = sale_data.get('product_name', '')
+                    size_name = get_name_from_id('sizes', sale_data.get('size'))
+                    color_name = get_name_from_id('colors', sale_data.get('color'))
+                    
+                    # Determine delivery type
+                    delivery_option = sale_data.get('delivery_option', 'no_delivery')
+                    delivery_type = 'Inside Dhaka' if delivery_option == 'inside_dhaka' else 'Outside Dhaka' if delivery_option == 'outside_dhaka' else 'Pickup'
+                    
+                    delivered_orders.append({
+                        'Order ID': sale_data.get('order_id', ''),
+                        'Customer Name': sale_data.get('customer_name', ''),
+                        'Phone': sale_data.get('customer_phone', ''),
+                        'Address': sale_data.get('customer_address', ''),
+                        'Product': product_name,
+                        'Size': size_name,
+                        'Color': color_name,
+                        'Quantity': sale_data.get('quantity', 0),
+                        'Delivery Type': delivery_type,
+                        'Total Amount': sale_data.get('total_price', 0),
+                        'Advance Payment': sale_data.get('advance_payment', 0),
+                        'Remaining Amount': sale_data.get('remaining_amount', 0),
+                        'Order Note': sale_data.get('order_note', ''),
+                        'Delivery Date': delivery_date.strftime('%Y-%m-%d')
+                    })
+        
+        # Sort by delivery type and address for route optimization
+        delivered_orders.sort(key=lambda x: (x['Delivery Type'], x['Address']))
+        
+        # Create Excel file with multiple sheets
+        output = BytesIO()
+        with pd.ExcelWriter(output, engine='openpyxl') as writer:
+            # Sheet 1: Delivery List
+            df_delivery = pd.DataFrame(delivered_orders)
+            df_delivery.to_excel(writer, sheet_name='Delivery List', index=False)
+            
+            # Sheet 2: Route Optimization (grouped by area)
+            inside_dhaka = [order for order in delivered_orders if order['Delivery Type'] == 'Inside Dhaka']
+            outside_dhaka = [order for order in delivered_orders if order['Delivery Type'] == 'Outside Dhaka']
+            
+            if inside_dhaka:
+                df_inside = pd.DataFrame(inside_dhaka)
+                df_inside.to_excel(writer, sheet_name='Inside Dhaka Route', index=False)
+            
+            if outside_dhaka:
+                df_outside = pd.DataFrame(outside_dhaka)
+                df_outside.to_excel(writer, sheet_name='Outside Dhaka Route', index=False)
+            
+            # Sheet 3: Delivery Checklist
+            checklist_data = []
+            for order in delivered_orders:
+                checklist_data.append({
+                    'Order ID': order['Order ID'],
+                    'Customer': order['Customer Name'],
+                    'Phone': order['Phone'],
+                    'Address': order['Address'],
+                    'Products': f"{order['Product']} ({order['Size']}, {order['Color']})",
+                    'Quantity': order['Quantity'],
+                    'Amount to Collect': order['Remaining Amount'],
+                    'Delivery Confirmed': '',  # Empty for driver to check
+                    'Payment Received': '',    # Empty for driver to check
+                    'Customer Signature': '',  # Empty for driver to sign
+                    'Driver Notes': ''         # Empty for driver notes
+                })
+            
+            df_checklist = pd.DataFrame(checklist_data)
+            df_checklist.to_excel(writer, sheet_name='Delivery Checklist', index=False)
+            
+            # Style the worksheets
+            workbook = writer.book
+            
+            # Style Delivery List
+            ws_delivery = writer.sheets['Delivery List']
+            _style_delivery_sheet(ws_delivery)
+            
+            # Style Route sheets
+            if 'Inside Dhaka Route' in writer.sheets:
+                _style_delivery_sheet(writer.sheets['Inside Dhaka Route'])
+            if 'Outside Dhaka Route' in writer.sheets:
+                _style_delivery_sheet(writer.sheets['Outside Dhaka Route'])
+            
+            # Style Checklist
+            ws_checklist = writer.sheets['Delivery Checklist']
+            _style_checklist_sheet(ws_checklist)
+        
+        # Return Excel file
+        output.seek(0)
+        from flask import Response
+        return Response(
+            output.getvalue(),
+            mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            headers={'Content-Disposition': f'attachment; filename=delivery_route_{selected_date}.xlsx'}
+        )
+        
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+
+def _style_delivery_sheet(worksheet):
+    """Style the delivery sheet"""
+    from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
+    
+    # Header styling
+    header_font = Font(bold=True, color='FFFFFF')
+    header_fill = PatternFill(start_color='366092', end_color='366092', fill_type='solid')
+    header_alignment = Alignment(horizontal='center', vertical='center')
+    
+    # Apply header styling
+    for cell in worksheet[1]:
+        cell.font = header_font
+        cell.fill = header_fill
+        cell.alignment = header_alignment
+    
+    # Auto-adjust column widths
+    for column in worksheet.columns:
+        max_length = 0
+        column_letter = column[0].column_letter
+        for cell in column:
+            try:
+                if len(str(cell.value)) > max_length:
+                    max_length = len(str(cell.value))
+            except:
+                pass
+        adjusted_width = min(max_length + 2, 50)
+        worksheet.column_dimensions[column_letter].width = adjusted_width
+
+def _style_checklist_sheet(worksheet):
+    """Style the checklist sheet"""
+    from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
+    
+    # Header styling
+    header_font = Font(bold=True, color='FFFFFF')
+    header_fill = PatternFill(start_color='28a745', end_color='28a745', fill_type='solid')
+    header_alignment = Alignment(horizontal='center', vertical='center')
+    
+    # Apply header styling
+    for cell in worksheet[1]:
+        cell.font = header_font
+        cell.fill = header_fill
+        cell.alignment = header_alignment
+    
+    # Auto-adjust column widths
+    for column in worksheet.columns:
+        max_length = 0
+        column_letter = column[0].column_letter
+        for cell in column:
+            try:
+                if len(str(cell.value)) > max_length:
+                    max_length = len(str(cell.value))
+            except:
+                pass
+        adjusted_width = min(max_length + 2, 50)
+        worksheet.column_dimensions[column_letter].width = adjusted_width
+
 @app.route('/export_simple_csv')
 def export_simple_csv():
     """Export simple CSV report without complex date filtering"""
