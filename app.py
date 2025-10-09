@@ -2450,6 +2450,21 @@ def api_compare_months():
     except Exception as e:
         return jsonify({'error': str(e)}), 500
 
+# Helper function to get name from ID
+def get_name_from_id(collection_name, doc_id):
+    """Get the name field from a document by ID"""
+    if not doc_id:
+        return ''
+    
+    try:
+        doc_ref = db.collection(collection_name).document(doc_id)
+        doc = doc_ref.get()
+        if doc.exists:
+            return doc.to_dict().get('name', '')
+        return ''
+    except Exception:
+        return ''
+
 # Excel Export Routes
 @app.route('/export_production_excel')
 def export_production_excel():
