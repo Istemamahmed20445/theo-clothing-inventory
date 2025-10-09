@@ -1,0 +1,301 @@
+{% extends "base.html" %}
+
+{% block title %}Edit Order - THEO CLOTHING{% endblock %}
+
+{% block content %}
+<div class="min-h-screen bg-gray-50 py-6">
+    <div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
+        <!-- Header -->
+        <div class="bg-white shadow rounded-lg mb-6">
+            <div class="px-6 py-4 border-b border-gray-200">
+                <div class="flex items-center justify-between">
+                    <div>
+                        <h1 class="text-2xl font-bold text-gray-900">
+                            <i class="fas fa-edit mr-2"></i>Edit Order
+                        </h1>
+                        <p class="text-sm text-gray-600 mt-1">Order ID: {{ order.order_id }}</p>
+                    </div>
+                    <div class="flex space-x-3">
+                        <a href="{{ url_for('sales_orders') }}" 
+                           class="inline-flex items-center px-4 py-2 border border-gray-300 text-sm font-medium rounded-md text-gray-700 bg-white hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500">
+                            <i class="fas fa-arrow-left mr-2"></i>Back to Orders
+                        </a>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Edit Form -->
+        <div class="bg-white shadow rounded-lg">
+            <form id="editOrderForm" class="space-y-6 p-6">
+                <!-- Customer Information -->
+                <div>
+                    <h3 class="text-lg font-medium text-gray-900 mb-4">
+                        <i class="fas fa-user mr-2"></i>Customer Information
+                    </h3>
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div>
+                            <label for="customer_name" class="block text-sm font-medium text-gray-700">Customer Name *</label>
+                            <input type="text" id="customer_name" name="customer_name" 
+                                   value="{{ order.customer_name }}" required
+                                   class="mt-1 block w-full border-gray-300 rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500 sm:text-sm">
+                        </div>
+                        <div>
+                            <label for="customer_phone" class="block text-sm font-medium text-gray-700">Phone Number *</label>
+                            <input type="tel" id="customer_phone" name="customer_phone" 
+                                   value="{{ order.customer_phone }}" required
+                                   class="mt-1 block w-full border-gray-300 rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500 sm:text-sm">
+                        </div>
+                        <div class="md:col-span-2">
+                            <label for="customer_address" class="block text-sm font-medium text-gray-700">Address</label>
+                            <textarea id="customer_address" name="customer_address" rows="2"
+                                      class="mt-1 block w-full border-gray-300 rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500 sm:text-sm">{{ order.customer_address }}</textarea>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Order Items (Read-only for now) -->
+                <div>
+                    <h3 class="text-lg font-medium text-gray-900 mb-4">
+                        <i class="fas fa-shopping-bag mr-2"></i>Order Items
+                    </h3>
+                    <div class="overflow-x-auto">
+                        <table class="min-w-full bg-white rounded-lg border">
+                            <thead class="bg-gray-50">
+                                <tr>
+                                    <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Product</th>
+                                    <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Quantity</th>
+                                    <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Unit Price</th>
+                                    <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Total</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-gray-200">
+                                {% for item in order.order_items %}
+                                <tr>
+                                    <td class="px-4 py-3 text-sm text-gray-900">{{ item.product_name }}</td>
+                                    <td class="px-4 py-3 text-sm text-gray-900">{{ item.quantity }}</td>
+                                    <td class="px-4 py-3 text-sm text-gray-900">৳{{ "%.2f"|format(item.unit_price) }}</td>
+                                    <td class="px-4 py-3 text-sm font-medium text-gray-900">৳{{ "%.2f"|format(item.total_price) }}</td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- Delivery Information -->
+                <div>
+                    <h3 class="text-lg font-medium text-gray-900 mb-4">
+                        <i class="fas fa-truck mr-2"></i>Delivery Information
+                    </h3>
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div>
+                            <label for="delivery_option" class="block text-sm font-medium text-gray-700">Delivery Option</label>
+                            <select id="delivery_option" name="delivery_option" 
+                                    onchange="updateDeliveryCharge()"
+                                    class="mt-1 block w-full border-gray-300 rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500 sm:text-sm">
+                                <option value="no_delivery" {% if order.delivery_option == 'no_delivery' %}selected{% endif %}>No Delivery (Pickup)</option>
+                                <option value="inside_dhaka" {% if order.delivery_option == 'inside_dhaka' %}selected{% endif %}>Inside Dhaka (৳80)</option>
+                                <option value="outside_dhaka" {% if order.delivery_option == 'outside_dhaka' %}selected{% endif %}>Outside Dhaka (৳130)</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label for="delivery_charge" class="block text-sm font-medium text-gray-700">Delivery Charge</label>
+                            <input type="number" id="delivery_charge" name="delivery_charge" 
+                                   value="{{ order.delivery_charge }}" step="0.01" min="0"
+                                   onchange="updateTotals()"
+                                   class="mt-1 block w-full border-gray-300 rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500 sm:text-sm">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Payment Information -->
+                <div>
+                    <h3 class="text-lg font-medium text-gray-900 mb-4">
+                        <i class="fas fa-credit-card mr-2"></i>Payment Information
+                    </h3>
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div>
+                            <label for="advance_payment" class="block text-sm font-medium text-gray-700">Advance Payment</label>
+                            <input type="number" id="advance_payment" name="advance_payment" 
+                                   value="{{ order.advance_payment }}" step="0.01" min="0"
+                                   onchange="updateTotals()"
+                                   class="mt-1 block w-full border-gray-300 rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500 sm:text-sm">
+                        </div>
+                        <div>
+                            <label for="remaining_amount" class="block text-sm font-medium text-gray-700">Remaining Amount</label>
+                            <input type="number" id="remaining_amount" name="remaining_amount" 
+                                   value="{{ order.remaining_amount }}" step="0.01" min="0" readonly
+                                   class="mt-1 block w-full border-gray-300 rounded-md shadow-sm bg-gray-50 sm:text-sm">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Order Note -->
+                <div>
+                    <h3 class="text-lg font-medium text-gray-900 mb-4">
+                        <i class="fas fa-sticky-note mr-2"></i>Order Note
+                    </h3>
+                    <div>
+                        <label for="order_note" class="block text-sm font-medium text-gray-700">Special Instructions</label>
+                        <textarea id="order_note" name="order_note" rows="3"
+                                  class="mt-1 block w-full border-gray-300 rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500 sm:text-sm">{{ order.order_note }}</textarea>
+                    </div>
+                </div>
+
+                <!-- Order Summary -->
+                <div class="bg-gray-50 p-4 rounded-lg">
+                    <h3 class="text-lg font-medium text-gray-900 mb-4">
+                        <i class="fas fa-calculator mr-2"></i>Order Summary
+                    </h3>
+                    <div class="space-y-2">
+                        <div class="flex justify-between text-sm">
+                            <span class="text-gray-600">Subtotal:</span>
+                            <span class="text-gray-900" id="subtotal_display">৳{{ "%.2f"|format(order.subtotal) }}</span>
+                        </div>
+                        <div class="flex justify-between text-sm">
+                            <span class="text-gray-600">Delivery Charge:</span>
+                            <span class="text-gray-900" id="delivery_display">৳{{ "%.2f"|format(order.delivery_charge) }}</span>
+                        </div>
+                        <div class="flex justify-between text-sm font-medium pt-2 border-t border-gray-200">
+                            <span class="text-gray-900">Grand Total:</span>
+                            <span class="text-gray-900" id="grand_total_display">৳{{ "%.2f"|format(order.order_total) }}</span>
+                        </div>
+                        {% if order.advance_payment > 0 %}
+                        <div class="flex justify-between text-sm">
+                            <span class="text-blue-600">Advance Payment:</span>
+                            <span class="text-blue-600" id="advance_display">৳{{ "%.2f"|format(order.advance_payment) }}</span>
+                        </div>
+                        <div class="flex justify-between text-lg font-semibold pt-2 border-t border-gray-200">
+                            <span class="text-gray-900">Remaining Amount:</span>
+                            <span class="text-green-600" id="remaining_display">৳{{ "%.2f"|format(order.remaining_amount) }}</span>
+                        </div>
+                        {% endif %}
+                    </div>
+                </div>
+
+                <!-- Action Buttons -->
+                <div class="flex justify-end space-x-3 pt-6 border-t border-gray-200">
+                    <button type="button" onclick="window.location.href='{{ url_for('sales_orders') }}'"
+                            class="inline-flex items-center px-4 py-2 border border-gray-300 text-sm font-medium rounded-md text-gray-700 bg-white hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500">
+                        <i class="fas fa-times mr-2"></i>Cancel
+                    </button>
+                    <button type="submit" id="saveButton"
+                            class="inline-flex items-center px-4 py-2 border border-transparent text-sm font-medium rounded-md text-white bg-blue-600 hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500">
+                        <i class="fas fa-save mr-2"></i>Save Changes
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Loading Modal -->
+<div id="loadingModal" class="fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full hidden">
+    <div class="relative top-20 mx-auto p-5 border w-96 shadow-lg rounded-md bg-white">
+        <div class="mt-3 text-center">
+            <div class="mx-auto flex items-center justify-center h-12 w-12 rounded-full bg-blue-100">
+                <i class="fas fa-spinner fa-spin text-blue-600"></i>
+            </div>
+            <h3 class="text-lg font-medium text-gray-900 mt-2">Updating Order</h3>
+            <p class="text-sm text-gray-500 mt-1">Please wait while we save your changes...</p>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+// Store original values
+const originalSubtotal = {{ order.subtotal }};
+
+function updateDeliveryCharge() {
+    const deliveryOption = document.getElementById('delivery_option').value;
+    const deliveryChargeInput = document.getElementById('delivery_charge');
+    
+    switch(deliveryOption) {
+        case 'inside_dhaka':
+            deliveryChargeInput.value = 80;
+            break;
+        case 'outside_dhaka':
+            deliveryChargeInput.value = 130;
+            break;
+        case 'no_delivery':
+        default:
+            deliveryChargeInput.value = 0;
+            break;
+    }
+    
+    updateTotals();
+}
+
+function updateTotals() {
+    const subtotal = originalSubtotal;
+    const deliveryCharge = parseFloat(document.getElementById('delivery_charge').value) || 0;
+    const advancePayment = parseFloat(document.getElementById('advance_payment').value) || 0;
+    
+    const grandTotal = subtotal + deliveryCharge;
+    const remainingAmount = Math.max(0, grandTotal - advancePayment);
+    
+    // Update displays
+    document.getElementById('subtotal_display').textContent = `৳${subtotal.toFixed(2)}`;
+    document.getElementById('delivery_display').textContent = `৳${deliveryCharge.toFixed(2)}`;
+    document.getElementById('grand_total_display').textContent = `৳${grandTotal.toFixed(2)}`;
+    document.getElementById('advance_display').textContent = `৳${advancePayment.toFixed(2)}`;
+    document.getElementById('remaining_display').textContent = `৳${remainingAmount.toFixed(2)}`;
+    
+    // Update remaining amount input
+    document.getElementById('remaining_amount').value = remainingAmount.toFixed(2);
+}
+
+// Form submission
+document.getElementById('editOrderForm').addEventListener('submit', function(e) {
+    e.preventDefault();
+    
+    // Show loading modal
+    document.getElementById('loadingModal').classList.remove('hidden');
+    
+    // Prepare form data
+    const formData = {
+        order_id: '{{ order.order_id }}',
+        customer_name: document.getElementById('customer_name').value,
+        customer_phone: document.getElementById('customer_phone').value,
+        customer_address: document.getElementById('customer_address').value,
+        order_note: document.getElementById('order_note').value,
+        delivery_option: document.getElementById('delivery_option').value,
+        delivery_charge: parseFloat(document.getElementById('delivery_charge').value) || 0,
+        advance_payment: parseFloat(document.getElementById('advance_payment').value) || 0
+    };
+    
+    // Submit to server
+    fetch('/update_order', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(formData)
+    })
+    .then(response => response.json())
+    .then(data => {
+        document.getElementById('loadingModal').classList.add('hidden');
+        
+        if (data.success) {
+            alert('Order updated successfully!');
+            window.location.href = '{{ url_for('sales_orders') }}';
+        } else {
+            alert('Error: ' + data.error);
+        }
+    })
+    .catch(error => {
+        document.getElementById('loadingModal').classList.add('hidden');
+        console.error('Error:', error);
+        alert('An error occurred while updating the order');
+    });
+});
+
+// Initialize on page load
+document.addEventListener('DOMContentLoaded', function() {
+    updateTotals();
+});
+</script>
+{% endblock %}

@@ -1,4 +1,4 @@
-from flask import Flask, render_template, request, jsonify, session, redirect, url_for, flash
+from flask import Flask, render_template, request, jsonify, session, redirect, url_for, flash, send_file
 import firebase_admin
 from firebase_admin import credentials, firestore, storage
 import os
@@ -12,6 +12,12 @@ import io
 import base64
 from werkzeug.utils import secure_filename
 import json
+from reportlab.lib.pagesizes import A4
+from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle, Image as RLImage
+from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
+from reportlab.lib.units import inch
+from reportlab.lib import colors
+from reportlab.lib.enums import TA_CENTER, TA_LEFT, TA_RIGHT
 
 app = Flask(__name__)
 app.secret_key = 'theo_clothing_secret_key_2024'
@@ -1219,6 +1225,21 @@ def update_order_status():
         # Commit all updates in one batch
         batch.commit()
         
+        # If deleting order, restore inventory quantities
+        if new_status == 'deleted':
+            for sale in sales:
+                sale_data = sale.to_dict()
+                product_id = sale_data.get('product_id')
+                quantity = sale_data.get('quantity', 0)
+                
+                if product_id and quantity > 0:
+                    product_ref = db.collection('products').document(product_id)
+                    product_doc = product_ref.get()
+                    if product_doc.exists:
+                        current_quantity = product_doc.to_dict().get('quantity', 0)
+                        new_quantity = current_quantity + quantity
+                        product_ref.update({'quantity': new_quantity})
+        
         # Log activity
         status_text = {
             'pending': 'Pending',
@@ -1241,6 +1262,402 @@ def update_order_status():
             'success': True,
             'message': f'Order status updated to {status_text}',
             'updated_count': len(sales)
+        })
+        
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+
+@app.route('/print_receipt/<order_id>')
+def print_receipt(order_id):
+    """Generate PDF receipt for an order"""
+    if 'user_id' not in session:
+        return redirect(url_for('login'))
+    
+    if not session.get('permissions', {}).get('view_sales_orders', False):
+        flash('You do not have permission to print receipts', 'error')
+        return redirect(url_for('dashboard'))
+    
+    try:
+        # Get order data
+        sales_ref = db.collection('sales')
+        sales_query = sales_ref.where('order_id', '==', order_id)
+        sales = list(sales_query.stream())
+        
+        if not sales:
+            flash('Order not found', 'error')
+            return redirect(url_for('sales_orders'))
+        
+        # Group sales by order_id (same as sales_orders route)
+        orders = {}
+        for sale in sales:
+            sale_data = sale.to_dict()
+            order_id_key = sale_data.get('order_id', f"single_{sale.id}")
+            
+            if order_id_key not in orders:
+                orders[order_id_key] = {
+                    'order_id': order_id_key,
+                    'customer_name': sale_data.get('customer_name', 'Unknown'),
+                    'customer_phone': sale_data.get('customer_phone', ''),
+                    'customer_address': sale_data.get('customer_address', ''),
+                    'order_note': sale_data.get('order_note', ''),
+                    'delivery_option': sale_data.get('delivery_option', 'no_delivery'),
+                    'delivery_charge': sale_data.get('delivery_charge', 0),
+                    'advance_payment': sale_data.get('advance_payment', 0),
+                    'remaining_amount': sale_data.get('remaining_amount', 0),
+                    'subtotal': sale_data.get('subtotal', 0),
+                    'sale_date': sale_data.get('sale_date'),
+                    'order_status': sale_data.get('order_status', 'pending'),
+                    'order_items': [],
+                    'order_total': 0
+                }
+            
+            # Add item to order
+            orders[order_id_key]['order_items'].append({
+                'product_name': sale_data.get('product_name', 'Unknown'),
+                'quantity': sale_data.get('quantity', 1),
+                'unit_price': sale_data.get('unit_price', 0),
+                'total_price': sale_data.get('total_price', 0)
+            })
+            
+            # Update order total
+            orders[order_id_key]['order_total'] += sale_data.get('total_price', 0)
+        
+        # Add delivery charge to order total
+        for order_id_key, order_data in orders.items():
+            order_data['order_total'] += order_data.get('delivery_charge', 0)
+        
+        order = orders[order_id]
+        
+        # Generate PDF
+        buffer = BytesIO()
+        doc = SimpleDocTemplate(buffer, pagesize=A4, rightMargin=72, leftMargin=72, topMargin=72, bottomMargin=18)
+        
+        # Styles
+        styles = getSampleStyleSheet()
+        title_style = ParagraphStyle(
+            'CustomTitle',
+            parent=styles['Heading1'],
+            fontSize=24,
+            spaceAfter=30,
+            alignment=TA_CENTER,
+            textColor=colors.darkblue
+        )
+        
+        heading_style = ParagraphStyle(
+            'CustomHeading',
+            parent=styles['Heading2'],
+            fontSize=14,
+            spaceAfter=12,
+            alignment=TA_LEFT,
+            textColor=colors.darkblue
+        )
+        
+        normal_style = ParagraphStyle(
+            'CustomNormal',
+            parent=styles['Normal'],
+            fontSize=10,
+            spaceAfter=6,
+            alignment=TA_LEFT
+        )
+        
+        # Build PDF content
+        story = []
+        
+        # Header
+        story.append(Paragraph("THEO CLOTHING", title_style))
+        story.append(Paragraph("Sales Receipt", heading_style))
+        story.append(Spacer(1, 20))
+        
+        # Order Information
+        story.append(Paragraph("Order Information", heading_style))
+        order_info_data = [
+            ['Order ID:', order['order_id']],
+            ['Date:', order['sale_date'].strftime('%B %d, %Y at %I:%M %p') if hasattr(order['sale_date'], 'strftime') else str(order['sale_date'])],
+            ['Status:', order['order_status'].title()]
+        ]
+        order_info_table = Table(order_info_data, colWidths=[1.5*inch, 3*inch])
+        order_info_table.setStyle(TableStyle([
+            ('ALIGN', (0, 0), (-1, -1), 'LEFT'),
+            ('FONTNAME', (0, 0), (0, -1), 'Helvetica-Bold'),
+            ('FONTSIZE', (0, 0), (-1, -1), 10),
+            ('BOTTOMPADDING', (0, 0), (-1, -1), 6),
+        ]))
+        story.append(order_info_table)
+        story.append(Spacer(1, 20))
+        
+        # Customer Information
+        story.append(Paragraph("Customer Information", heading_style))
+        customer_data = [
+            ['Name:', order['customer_name']],
+            ['Phone:', order['customer_phone']],
+        ]
+        if order['customer_address']:
+            customer_data.append(['Address:', order['customer_address']])
+        
+        customer_table = Table(customer_data, colWidths=[1.5*inch, 3*inch])
+        customer_table.setStyle(TableStyle([
+            ('ALIGN', (0, 0), (-1, -1), 'LEFT'),
+            ('FONTNAME', (0, 0), (0, -1), 'Helvetica-Bold'),
+            ('FONTSIZE', (0, 0), (-1, -1), 10),
+            ('BOTTOMPADDING', (0, 0), (-1, -1), 6),
+        ]))
+        story.append(customer_table)
+        story.append(Spacer(1, 20))
+        
+        # Order Items
+        story.append(Paragraph("Order Items", heading_style))
+        items_data = [['Product', 'Qty', 'Unit Price', 'Total']]
+        for item in order['order_items']:
+            items_data.append([
+                item['product_name'],
+                str(item['quantity']),
+                f"৳{item['unit_price']:.2f}",
+                f"৳{item['total_price']:.2f}"
+            ])
+        
+        items_table = Table(items_data, colWidths=[3*inch, 0.8*inch, 1.2*inch, 1*inch])
+        items_table.setStyle(TableStyle([
+            ('BACKGROUND', (0, 0), (-1, 0), colors.grey),
+            ('TEXTCOLOR', (0, 0), (-1, 0), colors.whitesmoke),
+            ('ALIGN', (0, 0), (-1, -1), 'CENTER'),
+            ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
+            ('FONTSIZE', (0, 0), (-1, -1), 10),
+            ('BOTTOMPADDING', (0, 0), (-1, 0), 12),
+            ('BACKGROUND', (0, 1), (-1, -1), colors.beige),
+            ('GRID', (0, 0), (-1, -1), 1, colors.black)
+        ]))
+        story.append(items_table)
+        story.append(Spacer(1, 20))
+        
+        # Order Summary
+        story.append(Paragraph("Order Summary", heading_style))
+        summary_data = [
+            ['Subtotal:', f"৳{order['subtotal']:.2f}"],
+        ]
+        if order['delivery_charge'] > 0:
+            summary_data.append(['Delivery Charge:', f"৳{order['delivery_charge']:.2f}"])
+            summary_data.append(['Delivery Option:', order['delivery_option'].replace('_', ' ').title()])
+        
+        summary_data.append(['Grand Total:', f"৳{order['order_total']:.2f}"])
+        
+        if order['advance_payment'] > 0:
+            summary_data.append(['Advance Payment:', f"৳{order['advance_payment']:.2f}"])
+            summary_data.append(['Remaining Amount:', f"৳{order['remaining_amount']:.2f}"])
+        
+        summary_table = Table(summary_data, colWidths=[2*inch, 2.5*inch])
+        summary_table.setStyle(TableStyle([
+            ('ALIGN', (0, 0), (-1, -1), 'LEFT'),
+            ('FONTNAME', (0, 0), (0, -1), 'Helvetica-Bold'),
+            ('FONTSIZE', (0, 0), (-1, -1), 10),
+            ('BOTTOMPADDING', (0, 0), (-1, -1), 6),
+            ('LINEBELOW', (0, -2), (-1, -2), 1, colors.black),
+            ('FONTNAME', (0, -1), (-1, -1), 'Helvetica-Bold'),
+            ('FONTSIZE', (0, -1), (-1, -1), 12),
+        ]))
+        story.append(summary_table)
+        
+        # Order Note
+        if order['order_note']:
+            story.append(Spacer(1, 20))
+            story.append(Paragraph("Order Note", heading_style))
+            story.append(Paragraph(order['order_note'], normal_style))
+        
+        # Footer
+        story.append(Spacer(1, 30))
+        story.append(Paragraph("Thank you for your business!", ParagraphStyle(
+            'Footer',
+            parent=styles['Normal'],
+            fontSize=12,
+            alignment=TA_CENTER,
+            textColor=colors.darkblue
+        )))
+        
+        # Build PDF
+        doc.build(story)
+        buffer.seek(0)
+        
+        # Log activity
+        activity_data = {
+            'action': 'Receipt Printed',
+            'details': f"Receipt printed for order {order_id}",
+            'user_id': session['user_id'],
+            'username': session['username'],
+            'timestamp': datetime.now()
+        }
+        db.collection('activities').add(activity_data)
+        
+        return send_file(
+            buffer,
+            as_attachment=True,
+            download_name=f"receipt_{order_id}.pdf",
+            mimetype='application/pdf'
+        )
+        
+    except Exception as e:
+        flash(f'Error generating receipt: {str(e)}', 'error')
+        return redirect(url_for('sales_orders'))
+
+@app.route('/edit_order/<order_id>')
+def edit_order(order_id):
+    """Display order editing form"""
+    if 'user_id' not in session:
+        return redirect(url_for('login'))
+    
+    if not session.get('permissions', {}).get('view_sales_orders', False):
+        flash('You do not have permission to edit orders', 'error')
+        return redirect(url_for('dashboard'))
+    
+    try:
+        # Get order data
+        sales_ref = db.collection('sales')
+        sales_query = sales_ref.where('order_id', '==', order_id)
+        sales = list(sales_query.stream())
+        
+        if not sales:
+            flash('Order not found', 'error')
+            return redirect(url_for('sales_orders'))
+        
+        # Group sales by order_id (same as sales_orders route)
+        orders = {}
+        for sale in sales:
+            sale_data = sale.to_dict()
+            order_id_key = sale_data.get('order_id', f"single_{sale.id}")
+            
+            if order_id_key not in orders:
+                orders[order_id_key] = {
+                    'order_id': order_id_key,
+                    'customer_name': sale_data.get('customer_name', 'Unknown'),
+                    'customer_phone': sale_data.get('customer_phone', ''),
+                    'customer_address': sale_data.get('customer_address', ''),
+                    'order_note': sale_data.get('order_note', ''),
+                    'delivery_option': sale_data.get('delivery_option', 'no_delivery'),
+                    'delivery_charge': sale_data.get('delivery_charge', 0),
+                    'advance_payment': sale_data.get('advance_payment', 0),
+                    'remaining_amount': sale_data.get('remaining_amount', 0),
+                    'subtotal': sale_data.get('subtotal', 0),
+                    'sale_date': sale_data.get('sale_date'),
+                    'order_status': sale_data.get('order_status', 'pending'),
+                    'order_items': [],
+                    'order_total': 0
+                }
+            
+            # Add item to order
+            orders[order_id_key]['order_items'].append({
+                'id': sale.id,
+                'product_name': sale_data.get('product_name', 'Unknown'),
+                'product_id': sale_data.get('product_id', ''),
+                'category': sale_data.get('category', ''),
+                'size': sale_data.get('size', ''),
+                'color': sale_data.get('color', ''),
+                'quantity': sale_data.get('quantity', 1),
+                'unit_price': sale_data.get('unit_price', 0),
+                'total_price': sale_data.get('total_price', 0)
+            })
+            
+            # Update order total
+            orders[order_id_key]['order_total'] += sale_data.get('total_price', 0)
+        
+        # Add delivery charge to order total
+        for order_id_key, order_data in orders.items():
+            order_data['order_total'] += order_data.get('delivery_charge', 0)
+        
+        order = orders[order_id]
+        
+        # Get products, categories, sizes, and colors for the form
+        products_ref = db.collection('products')
+        products = list(products_ref.stream())
+        
+        categories_ref = db.collection('categories')
+        categories = list(categories_ref.stream())
+        
+        sizes_ref = db.collection('sizes')
+        sizes = list(sizes_ref.stream())
+        
+        colors_ref = db.collection('colors')
+        colors = list(colors_ref.stream())
+        
+        return render_template('edit_order.html', 
+                             order=order, 
+                             products=products, 
+                             categories=categories, 
+                             sizes=sizes, 
+                             colors=colors)
+        
+    except Exception as e:
+        flash(f'Error loading order: {str(e)}', 'error')
+        return redirect(url_for('sales_orders'))
+
+@app.route('/update_order', methods=['POST'])
+def update_order():
+    """Update order details"""
+    if 'user_id' not in session:
+        return jsonify({'error': 'Not authenticated'}), 401
+    
+    if not session.get('permissions', {}).get('view_sales_orders', False):
+        return jsonify({'error': 'Permission denied'}), 403
+    
+    data = request.get_json()
+    order_id = data.get('order_id')
+    
+    if not order_id:
+        return jsonify({'error': 'Order ID is required'}), 400
+    
+    try:
+        # Get current order data
+        sales_ref = db.collection('sales')
+        sales_query = sales_ref.where('order_id', '==', order_id)
+        sales = list(sales_query.stream())
+        
+        if not sales:
+            return jsonify({'error': 'Order not found'}), 404
+        
+        # Update customer information
+        customer_name = data.get('customer_name', '').strip()
+        customer_phone = data.get('customer_phone', '').strip()
+        customer_address = data.get('customer_address', '').strip()
+        order_note = data.get('order_note', '').strip()
+        delivery_option = data.get('delivery_option', 'no_delivery')
+        delivery_charge = float(data.get('delivery_charge', 0))
+        advance_payment = float(data.get('advance_payment', 0))
+        
+        # Calculate remaining amount
+        subtotal = sum(sale.to_dict().get('total_price', 0) for sale in sales)
+        grand_total = subtotal + delivery_charge
+        remaining_amount = max(0, grand_total - advance_payment)
+        
+        # Update each sale record
+        batch = db.batch()
+        for sale in sales:
+            sale_ref = db.collection('sales').document(sale.id)
+            batch.update(sale_ref, {
+                'customer_name': customer_name,
+                'customer_phone': customer_phone,
+                'customer_address': customer_address,
+                'order_note': order_note,
+                'delivery_option': delivery_option,
+                'delivery_charge': delivery_charge,
+                'advance_payment': advance_payment,
+                'remaining_amount': remaining_amount,
+                'subtotal': subtotal
+            })
+        
+        # Commit all updates
+        batch.commit()
+        
+        # Log activity
+        activity_data = {
+            'action': 'Order Updated',
+            'details': f"Order {order_id} details updated by {session['username']}",
+            'user_id': session['user_id'],
+            'username': session['username'],
+            'timestamp': datetime.now()
+        }
+        db.collection('activities').add(activity_data)
+        
+        return jsonify({
+            'success': True,
+            'message': 'Order updated successfully',
+            'order_id': order_id
         })
         
     except Exception as e:

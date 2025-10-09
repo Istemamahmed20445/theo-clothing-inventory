@@ -488,21 +488,50 @@ function updateOrderStatus(orderId, status) {
 }
 
 function printReceipt(orderId) {
-    // TODO: Implement PDF receipt generation
-    alert('Print receipt functionality will be implemented in Phase 2');
+    // Open PDF receipt in new tab
+    window.open(`/print_receipt/${orderId}`, '_blank');
 }
 
 function editOrder(orderId) {
-    // TODO: Implement order editing
-    alert('Edit order functionality will be implemented in Phase 3');
+    // Open order editing page
+    window.open(`/edit_order/${orderId}`, '_blank');
 }
 
 function deleteOrder(orderId) {
-    if (!confirm('Are you sure you want to delete this order? This action cannot be undone.')) {
+    if (!confirm('Are you sure you want to delete this order? This action cannot be undone and will restore inventory quantities.')) {
         return;
     }
     
-    updateOrderStatus(orderId, 'deleted');
+    // Show loading state
+    showLoadingState(orderId, 'deleted');
+    
+    fetch('/update_order_status', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+            order_id: orderId,
+            status: 'deleted'
+        })
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            // Update UI without page reload
+            updateOrderStatusUI(orderId, 'deleted');
+            // Show success message
+            alert('Order deleted successfully! Inventory quantities have been restored.');
+        } else {
+            hideLoadingState(orderId);
+            alert('Error: ' + data.error);
+        }
+    })
+    .catch(error => {
+        console.error('Error:', error);
+        hideLoadingState(orderId);
+        alert('An error occurred while deleting the order');
+    });
 }
 
 // OPTIMIZATION: Update UI without page reload
