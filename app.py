@@ -1492,8 +1492,7 @@ def print_receipt(order_id):
         # Transaction Info Table
         transaction_data = [
             ['Order ID:', order['order_id']],
-            ['Date:', order['sale_date'].strftime('%d/%m/%Y %I:%M %p') if hasattr(order['sale_date'], 'strftime') else str(order['sale_date'])],
-            ['Cashier:', 'Admin']
+            ['Date:', order['sale_date'].strftime('%d/%m/%Y %I:%M %p') if hasattr(order['sale_date'], 'strftime') else str(order['sale_date'])]
         ]
         
         transaction_table = Table(transaction_data, colWidths=[1.0*inch, 3.2*inch])
@@ -1553,21 +1552,27 @@ def print_receipt(order_id):
             fontName='Helvetica-Bold'
         )))
         
-        # Product Details Table (Ultra Compact Style)
-        items_data = [['Item', 'Qty', 'Price', 'Total']]
+        # Product Details Table (Ultra Compact Style with Size/Color)
+        items_data = [['Item', 'Size/Color', 'Qty', 'Price', 'Total']]
         for item in order['order_items']:
             # Ensure product_name exists
             product_name = item.get('product_name', 'Unknown Product')
             
+            # Get size and color information
+            size_name = item.get('size_name', 'N/A')
+            color_name = item.get('color_name', 'N/A')
+            size_color = f"{size_name}/{color_name}" if size_name != 'N/A' and color_name != 'N/A' else f"{size_name}{color_name}".replace('N/A', '')
+            
             items_data.append([
                 product_name,
+                size_color,
                 str(item['quantity']),
                 f"৳{item['unit_price']:.0f}",
                 f"৳{item['total_price']:.0f}"
             ])
         
-        # Ultra compact table with borders
-        items_table = Table(items_data, colWidths=[3.0*inch, 0.3*inch, 0.5*inch, 0.6*inch])
+        # Ultra compact table with borders (adjusted column widths for new column)
+        items_table = Table(items_data, colWidths=[2.2*inch, 0.8*inch, 0.3*inch, 0.5*inch, 0.6*inch])
         items_table.setStyle(TableStyle([
             ('ALIGN', (0, 0), (-1, 0), 'CENTER'),  # Header row centered
             ('ALIGN', (0, 1), (0, -1), 'LEFT'),     # Product names left-aligned
