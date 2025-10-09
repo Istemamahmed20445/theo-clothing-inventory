@@ -328,21 +328,36 @@
                             </h4>
                             <div class="flex flex-wrap gap-2">
                                 <!-- Status Update Buttons -->
-                                {% if order.order_status != 'delivered' %}
+                                {% if order.order_status == 'delivered' %}
+                                <button onclick="updateOrderStatus('{{ order.order_id }}', 'pending')" 
+                                        class="inline-flex items-center px-3 py-2 border border-gray-300 text-sm leading-4 font-medium rounded-md text-gray-700 bg-white hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-gray-500">
+                                    <i class="fas fa-undo mr-1"></i>Undo Delivered
+                                </button>
+                                {% else %}
                                 <button onclick="updateOrderStatus('{{ order.order_id }}', 'delivered')" 
                                         class="inline-flex items-center px-3 py-2 border border-transparent text-sm leading-4 font-medium rounded-md text-white bg-green-600 hover:bg-green-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-green-500">
                                     <i class="fas fa-check-circle mr-1"></i>Mark as Delivered
                                 </button>
                                 {% endif %}
                                 
-                                {% if order.order_status != 'emergency' %}
+                                {% if order.order_status == 'emergency' %}
+                                <button onclick="updateOrderStatus('{{ order.order_id }}', 'pending')" 
+                                        class="inline-flex items-center px-3 py-2 border border-gray-300 text-sm leading-4 font-medium rounded-md text-gray-700 bg-white hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-gray-500">
+                                    <i class="fas fa-undo mr-1"></i>Undo Emergency
+                                </button>
+                                {% else %}
                                 <button onclick="updateOrderStatus('{{ order.order_id }}', 'emergency')" 
                                         class="inline-flex items-center px-3 py-2 border border-transparent text-sm leading-4 font-medium rounded-md text-white bg-yellow-600 hover:bg-yellow-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-yellow-500">
                                     <i class="fas fa-exclamation-triangle mr-1"></i>Emergency Delivery
                                 </button>
                                 {% endif %}
                                 
-                                {% if order.order_status != 'returned' %}
+                                {% if order.order_status == 'returned' %}
+                                <button onclick="updateOrderStatus('{{ order.order_id }}', 'pending')" 
+                                        class="inline-flex items-center px-3 py-2 border border-gray-300 text-sm leading-4 font-medium rounded-md text-gray-700 bg-white hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-gray-500">
+                                    <i class="fas fa-undo mr-1"></i>Undo Returned
+                                </button>
+                                {% else %}
                                 <button onclick="updateOrderStatus('{{ order.order_id }}', 'returned')" 
                                         class="inline-flex items-center px-3 py-2 border border-transparent text-sm leading-4 font-medium rounded-md text-white bg-red-600 hover:bg-red-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-red-500">
                                     <i class="fas fa-undo mr-1"></i>Mark as Returned
@@ -431,7 +446,14 @@ function performSearch() {
 
 // Order Management Functions
 function updateOrderStatus(orderId, status) {
-    if (!confirm(`Are you sure you want to mark this order as ${status}?`)) {
+    let confirmMessage;
+    if (status === 'pending') {
+        confirmMessage = 'Are you sure you want to undo the current status and mark this order as pending?';
+    } else {
+        confirmMessage = `Are you sure you want to mark this order as ${status}?`;
+    }
+    
+    if (!confirm(confirmMessage)) {
         return;
     }
     
