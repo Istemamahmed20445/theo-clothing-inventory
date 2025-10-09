@@ -1982,10 +1982,110 @@ def update_order():
     except Exception as e:
         return jsonify({'error': str(e)}), 500
 
+@app.route('/export_simple_csv')
+def export_simple_csv():
+    """Export simple CSV report without complex date filtering"""
+    try:
+        from io import StringIO
+        import csv
+        
+        # Get all sales data
+        sales_ref = db.collection('sales')
+        sales_data = []
+        
+        for doc in sales_ref.stream():
+            sale_data = doc.to_dict()
+            
+            # Extract date from order_id
+            order_id = sale_data.get('order_id', '')
+            sale_date = 'Unknown'
+            
+            if order_id.startswith('ORDER') and len(order_id) >= 13:
+                try:
+                    date_str = order_id[5:13]  # Extract "20251009" from "ORDER20251009150400"
+                    sale_date = f"{date_str[:4]}-{date_str[4:6]}-{date_str[6:8]}"
+                except ValueError:
+                    pass
+            
+            sales_data.append({
+                'Order ID': sale_data.get('order_id', ''),
+                'Customer Name': sale_data.get('customer_name', ''),
+                'Phone': sale_data.get('customer_phone', ''),
+                'Product': sale_data.get('product_name', ''),
+                'Quantity': sale_data.get('quantity', 0),
+                'Unit Price': sale_data.get('unit_price', 0),
+                'Total Price': sale_data.get('total_price', 0),
+                'Sale Date': sale_date,
+                'Status': sale_data.get('status', 'pending')
+            })
+        
+        # Create CSV
+        output = StringIO()
+        writer = csv.DictWriter(output, fieldnames=['Order ID', 'Customer Name', 'Phone', 'Product', 'Quantity', 'Unit Price', 'Total Price', 'Sale Date', 'Status'])
+        writer.writeheader()
+        writer.writerows(sales_data)
+        
+        # Return CSV response
+        from flask import Response
+        return Response(
+            output.getvalue(),
+            mimetype='text/csv',
+            headers={'Content-Disposition': 'attachment; filename=sales_report.csv'}
+        )
+        
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+
 @app.route('/reports')
 def reports():
-    """Reports page with Excel export functionality"""
-    return render_template('reports.html')
+    """Reports page with web-based reports and Excel export functionality"""
+    # Get today's date
+    today = datetime.now().date()
+    
+    # Get sales data for today
+    sales_ref = db.collection('sales')
+    today_sales = []
+    total_revenue = 0
+    total_orders = 0
+    product_stats = {}
+    
+    for doc in sales_ref.stream():
+        sale_data = doc.to_dict()
+        
+        # Extract date from order_id
+        order_id = sale_data.get('order_id', '')
+        sale_date = None
+        
+        if order_id.startswith('ORDER') and len(order_id) >= 13:
+            try:
+                date_str = order_id[5:13]  # Extract "20251009" from "ORDER20251009150400"
+                sale_date = datetime.strptime(date_str, '%Y%m%d').date()
+            except ValueError:
+                pass
+        
+        # If date matches today, include in report
+        if sale_date == today:
+            today_sales.append(sale_data)
+            total_revenue += sale_data.get('total_price', 0)
+            total_orders += 1
+            
+            # Track product stats
+            product_name = sale_data.get('product_name', '')
+            if product_name:
+                if product_name not in product_stats:
+                    product_stats[product_name] = {'quantity': 0, 'revenue': 0}
+                product_stats[product_name]['quantity'] += sale_data.get('quantity', 0)
+                product_stats[product_name]['revenue'] += sale_data.get('total_price', 0)
+    
+    # Sort products by quantity sold
+    top_products = sorted(product_stats.items(), key=lambda x: x[1]['quantity'], reverse=True)[:5]
+    
+    return render_template('reports.html', 
+                         today_sales=today_sales,
+                         total_revenue=total_revenue,
+                         total_orders=total_orders,
+                         top_products=top_products,
+                         today=today)
 
 @app.route('/sales_orders')
 def sales_orders():
