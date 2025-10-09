@@ -1330,11 +1330,12 @@ def print_receipt(order_id):
         
         order = orders[order_id]
         
-        # Generate PDF (Custom Thermal 3"x11")
+        # Generate PDF (A4 Top Third: 99x210mm)
         buffer = BytesIO()
-        # Custom thermal page size: 3" x 11" (216pt x 792pt)
-        thermal_page_size = (3*72, 11*72)  # 3 inches x 11 inches (72 points per inch)
-        doc = SimpleDocTemplate(buffer, pagesize=thermal_page_size, rightMargin=12, leftMargin=12, topMargin=15, bottomMargin=12)
+        # Custom page size: 99mm x 210mm (279pt x 595pt) - Top third of A4
+        # 1mm = 2.834645669 points, so 99mm = 280.63pt, 210mm = 595.28pt
+        receipt_page_size = (99*2.834645669, 210*2.834645669)  # 99mm x 210mm
+        doc = SimpleDocTemplate(buffer, pagesize=receipt_page_size, rightMargin=15, leftMargin=15, topMargin=20, bottomMargin=15)
         
         # Styles
         styles = getSampleStyleSheet()
@@ -1456,7 +1457,7 @@ def print_receipt(order_id):
             ['Order ID:', order['order_id']]
         ]
         
-        customer_order_table = Table(customer_order_data, colWidths=[0.8*inch, 1.4*inch])
+        customer_order_table = Table(customer_order_data, colWidths=[1.0*inch, 1.7*inch])
         customer_order_table.setStyle(TableStyle([
             ('ALIGN', (0, 0), (-1, -1), 'LEFT'),
             ('FONTNAME', (0, 0), (0, -1), 'Helvetica-Bold'),
@@ -1501,7 +1502,7 @@ def print_receipt(order_id):
                 f"৳{item['total_price']:.2f}"
             ])
         
-        items_table = Table(items_data, colWidths=[1.0*inch, 0.6*inch, 0.3*inch, 0.5*inch, 0.6*inch])
+        items_table = Table(items_data, colWidths=[1.2*inch, 0.7*inch, 0.4*inch, 0.6*inch, 0.7*inch])
         items_table.setStyle(TableStyle([
             ('ALIGN', (0, 0), (-1, -1), 'CENTER'),
             ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
@@ -1531,7 +1532,7 @@ def print_receipt(order_id):
             summary_data.append(['Advance Payment:', f"৳{order['advance_payment']:.2f}"])
             summary_data.append(['Balance Due:', f"৳{order['remaining_amount']:.2f}"])
         
-        summary_table = Table(summary_data, colWidths=[1.8*inch, 0.7*inch])
+        summary_table = Table(summary_data, colWidths=[2.0*inch, 0.8*inch])
         summary_table.setStyle(TableStyle([
             ('ALIGN', (0, 0), (0, -1), 'LEFT'),
             ('ALIGN', (1, 0), (1, -1), 'RIGHT'),
