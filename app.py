@@ -1522,8 +1522,25 @@ def print_receipt(order_id):
         # Product Details Table (Compact - No Size/Color)
         items_data = [['Item', 'Qty', 'Price', 'Total']]
         for item in order['order_items']:
-            # Ensure product_name exists
+            # Ensure product_name exists and wrap long names
             product_name = item.get('product_name', 'Unknown Product')
+            
+            # Wrap long product names for better readability
+            if len(product_name) > 25:
+                # Split long names into multiple lines
+                words = product_name.split()
+                lines = []
+                current_line = ""
+                for word in words:
+                    if len(current_line + word) <= 25:
+                        current_line += word + " "
+                    else:
+                        if current_line:
+                            lines.append(current_line.strip())
+                        current_line = word + " "
+                if current_line:
+                    lines.append(current_line.strip())
+                product_name = "\n".join(lines)
             
             items_data.append([
                 product_name,
@@ -1532,21 +1549,26 @@ def print_receipt(order_id):
                 f"৳{item['total_price']:.0f}"
             ])
         
-        items_table = Table(items_data, colWidths=[2.2*inch, 0.4*inch, 0.6*inch, 0.6*inch])
+        # Optimized column widths for better item name visibility
+        items_table = Table(items_data, colWidths=[2.8*inch, 0.3*inch, 0.5*inch, 0.6*inch])
         items_table.setStyle(TableStyle([
             ('ALIGN', (0, 0), (-1, 0), 'CENTER'),  # Header row centered
             ('ALIGN', (0, 1), (0, -1), 'LEFT'),     # Product names left-aligned
             ('ALIGN', (1, 1), (-1, -1), 'CENTER'),  # Other columns centered
+            ('VALIGN', (0, 1), (0, -1), 'TOP'),     # Vertical alignment top for wrapped text
             ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
-            ('FONTSIZE', (0, 0), (-1, -1), 7),
-            ('BOTTOMPADDING', (0, 0), (-1, 0), 3),
-            ('TOPPADDING', (0, 0), (-1, 0), 3),
-            ('LEFTPADDING', (0, 0), (-1, -1), 2),
-            ('RIGHTPADDING', (0, 0), (-1, -1), 2),
-            ('FONTSIZE', (0, 1), (0, -1), 6),
+            ('FONTSIZE', (0, 0), (-1, -1), 8),
+            ('BOTTOMPADDING', (0, 0), (-1, 0), 5),
+            ('TOPPADDING', (0, 0), (-1, 0), 5),
+            ('LEFTPADDING', (0, 0), (-1, -1), 4),
+            ('RIGHTPADDING', (0, 0), (-1, -1), 4),
+            ('FONTSIZE', (0, 1), (0, -1), 8),  # Increased font size for item names
             ('FONTNAME', (0, 1), (0, -1), 'Helvetica'),
             ('FONTNAME', (1, 1), (-1, -1), 'Helvetica'),
             ('LINEBELOW', (0, -1), (-1, -1), 1, rl_colors.HexColor('#000000')),
+            ('LINEABOVE', (0, 0), (-1, 0), 1, rl_colors.HexColor('#000000')),
+            ('BACKGROUND', (0, 0), (-1, 0), rl_colors.HexColor('#f0f0f0')),  # Header background
+            ('GRID', (0, 0), (-1, -1), 0.5, rl_colors.HexColor('#cccccc')),  # Light grid lines
         ]))
         story.append(items_table)
         story.append(Spacer(1, 5))
