@@ -1603,6 +1603,8 @@ def print_receipt(order_id):
             ('FONTSIZE', (0, 0), (-1, -1), 7),
             ('BOTTOMPADDING', (0, 0), (-1, 0), 3),
             ('TOPPADDING', (0, 0), (-1, 0), 3),
+            ('LEFTPADDING', (0, 0), (-1, -1), 0),   # Remove left padding
+            ('RIGHTPADDING', (0, 0), (-1, -1), 0),  # Remove right padding
             ('FONTSIZE', (0, 1), (0, -1), 6),
             ('FONTNAME', (0, 1), (0, -1), 'Helvetica'),
             ('FONTNAME', (1, 1), (-1, -1), 'Helvetica'),
