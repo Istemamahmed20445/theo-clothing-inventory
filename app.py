@@ -1478,8 +1478,8 @@ def print_receipt(order_id):
             fontName='Helvetica-Bold'
         )))
         
-        # Transaction Details Section
-        story.append(Paragraph("TRANSACTION DETAILS", ParagraphStyle(
+        # Transaction and Customer Details Side by Side
+        story.append(Paragraph("ORDER DETAILS", ParagraphStyle(
             'SectionTitle',
             parent=styles['Normal'],
             fontSize=10,
@@ -1489,56 +1489,30 @@ def print_receipt(order_id):
             fontName='Helvetica-Bold'
         )))
         
-        # Transaction Info Table
-        transaction_data = [
-            ['Order ID:', order['order_id']],
-            ['Date:', order['sale_date'].strftime('%d/%m/%Y %I:%M %p') if hasattr(order['sale_date'], 'strftime') else str(order['sale_date'])]
+        # Combined Transaction and Customer Info Table
+        combined_data = [
+            ['Order ID:', order['order_id'], 'Name:', order['customer_name']],
+            ['Date:', order['sale_date'].strftime('%d/%m/%Y %I:%M %p') if hasattr(order['sale_date'], 'strftime') else str(order['sale_date']), 'Phone:', order['customer_phone']],
+            ['', '', 'Address:', order['customer_address'] if order['customer_address'] else 'Not provided']
         ]
         
-        transaction_table = Table(transaction_data, colWidths=[1.0*inch, 3.2*inch])
-        transaction_table.setStyle(TableStyle([
-            ('ALIGN', (0, 0), (0, -1), 'LEFT'),
-            ('ALIGN', (1, 0), (1, -1), 'LEFT'),
+        combined_table = Table(combined_data, colWidths=[0.8*inch, 1.8*inch, 0.8*inch, 1.8*inch])
+        combined_table.setStyle(TableStyle([
+            ('ALIGN', (0, 0), (0, -1), 'LEFT'),  # Transaction labels
+            ('ALIGN', (1, 0), (1, -1), 'LEFT'),  # Transaction values
+            ('ALIGN', (2, 0), (2, -1), 'LEFT'),  # Customer labels
+            ('ALIGN', (3, 0), (3, -1), 'LEFT'),  # Customer values
             ('FONTNAME', (0, 0), (0, -1), 'Helvetica-Bold'),
             ('FONTNAME', (1, 0), (1, -1), 'Helvetica'),
+            ('FONTNAME', (2, 0), (2, -1), 'Helvetica-Bold'),
+            ('FONTNAME', (3, 0), (3, -1), 'Helvetica'),
             ('FONTSIZE', (0, 0), (-1, -1), 8),
             ('BOTTOMPADDING', (0, 0), (-1, -1), 2),
             ('LEFTPADDING', (0, 0), (-1, -1), 0),
             ('RIGHTPADDING', (0, 0), (-1, -1), 0),
+            ('LINEAFTER', (1, 0), (1, -1), 0.5, rl_colors.HexColor('#e2e8f0')),  # Vertical separator
         ]))
-        story.append(transaction_table)
-        story.append(Spacer(1, 6))
-        
-        # Customer Details Section
-        story.append(Paragraph("CUSTOMER DETAILS", ParagraphStyle(
-            'SectionTitle',
-            parent=styles['Normal'],
-            fontSize=10,
-            spaceAfter=3,
-            alignment=TA_LEFT,
-            textColor=rl_colors.HexColor('#1a365d'),
-            fontName='Helvetica-Bold'
-        )))
-        
-        # Customer Info Table
-        customer_data = [
-            ['Name:', order['customer_name']],
-            ['Phone:', order['customer_phone']],
-            ['Address:', order['customer_address'] if order['customer_address'] else 'Not provided']
-        ]
-        
-        customer_table = Table(customer_data, colWidths=[1.0*inch, 3.2*inch])
-        customer_table.setStyle(TableStyle([
-            ('ALIGN', (0, 0), (0, -1), 'LEFT'),
-            ('ALIGN', (1, 0), (1, -1), 'LEFT'),
-            ('FONTNAME', (0, 0), (0, -1), 'Helvetica-Bold'),
-            ('FONTNAME', (1, 0), (1, -1), 'Helvetica'),
-            ('FONTSIZE', (0, 0), (-1, -1), 8),
-            ('BOTTOMPADDING', (0, 0), (-1, -1), 2),
-            ('LEFTPADDING', (0, 0), (-1, -1), 0),
-            ('RIGHTPADDING', (0, 0), (-1, -1), 0),
-        ]))
-        story.append(customer_table)
+        story.append(combined_table)
         story.append(Spacer(1, 6))
         
         # Purchased Items Section
