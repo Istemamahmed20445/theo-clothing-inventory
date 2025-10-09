@@ -1763,16 +1763,20 @@ def edit_order(order_id):
         
         # Get products, categories, sizes, and colors for the form
         products_ref = db.collection('products')
-        products = list(products_ref.stream())
+        products_docs = list(products_ref.stream())
+        products = [{'id': doc.id, **doc.to_dict()} for doc in products_docs]
         
         categories_ref = db.collection('categories')
-        categories = list(categories_ref.stream())
+        categories_docs = list(categories_ref.stream())
+        categories = [{'id': doc.id, **doc.to_dict()} for doc in categories_docs]
         
         sizes_ref = db.collection('sizes')
-        sizes = list(sizes_ref.stream())
+        sizes_docs = list(sizes_ref.stream())
+        sizes = [{'id': doc.id, **doc.to_dict()} for doc in sizes_docs]
         
         colors_ref = db.collection('colors')
-        colors = list(colors_ref.stream())
+        colors_docs = list(colors_ref.stream())
+        colors = [{'id': doc.id, **doc.to_dict()} for doc in colors_docs]
         
         return render_template('edit_order.html', 
                              order=order, 
@@ -1915,6 +1919,8 @@ def update_order():
                     'remaining_amount': max(0, subtotal + delivery_charge - advance_payment),
                     'subtotal': subtotal,
                     'product_name': item.get('product_name', ''),
+                    'size': item.get('size', ''),
+                    'color': item.get('color', ''),
                     'quantity': item.get('quantity', 1),
                     'unit_price': item.get('unit_price', 0),
                     'total_price': item.get('total_price', 0),

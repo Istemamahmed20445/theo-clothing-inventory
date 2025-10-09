@@ -68,6 +68,8 @@
                                 <thead class="bg-gray-50">
                                     <tr>
                                         <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Product</th>
+                                        <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Size</th>
+                                        <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Color</th>
                                         <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Quantity</th>
                                         <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Unit Price</th>
                                         <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Total</th>
@@ -78,6 +80,22 @@
                                     {% for item in order.order_items %}
                                     <tr data-item-id="{{ loop.index0 }}">
                                         <td class="px-4 py-3 text-sm text-gray-900">{{ item.product_name }}</td>
+                                        <td class="px-4 py-3 text-sm text-gray-900">
+                                            <select class="w-20 px-2 py-1 border rounded size-input" data-item-id="{{ loop.index0 }}">
+                                                <option value="">Select Size</option>
+                                                {% for size in sizes %}
+                                                <option value="{{ size.id }}" {% if item.size == size.id %}selected{% endif %}>{{ size.name }}</option>
+                                                {% endfor %}
+                                            </select>
+                                        </td>
+                                        <td class="px-4 py-3 text-sm text-gray-900">
+                                            <select class="w-20 px-2 py-1 border rounded color-input" data-item-id="{{ loop.index0 }}">
+                                                <option value="">Select Color</option>
+                                                {% for color in colors %}
+                                                <option value="{{ color.id }}" {% if item.color == color.id %}selected{% endif %}>{{ color.name }}</option>
+                                                {% endfor %}
+                                            </select>
+                                        </td>
                                         <td class="px-4 py-3 text-sm text-gray-900">
                                             <input type="number" class="w-16 px-2 py-1 border rounded quantity-input" 
                                                    value="{{ item.quantity }}" min="1" data-item-id="{{ loop.index0 }}">
@@ -102,7 +120,7 @@
                     <!-- Add New Item -->
                     <div class="bg-gray-50 p-4 rounded-lg">
                         <h4 class="text-md font-medium text-gray-700 mb-3">Add New Item</h4>
-                        <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
+                        <div class="grid grid-cols-1 md:grid-cols-6 gap-4">
                             <div>
                                 <label class="block text-sm font-medium text-gray-700 mb-1">Product</label>
                                 <select id="newProductSelect" class="w-full border-gray-300 rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500 sm:text-sm">
@@ -111,6 +129,24 @@
                                     <option value="{{ product.id }}" data-price="{{ product.selling_price }}" data-name="{{ product.name }}">
                                         {{ product.name }} - ৳{{ product.selling_price }}
                                     </option>
+                                    {% endfor %}
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700 mb-1">Size</label>
+                                <select id="newItemSize" class="w-full border-gray-300 rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500 sm:text-sm">
+                                    <option value="">Select Size</option>
+                                    {% for size in sizes %}
+                                    <option value="{{ size.id }}">{{ size.name }}</option>
+                                    {% endfor %}
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700 mb-1">Color</label>
+                                <select id="newItemColor" class="w-full border-gray-300 rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500 sm:text-sm">
+                                    <option value="">Select Color</option>
+                                    {% for color in colors %}
+                                    <option value="{{ color.id }}">{{ color.name }}</option>
                                     {% endfor %}
                                 </select>
                             </div>
@@ -313,6 +349,8 @@ document.getElementById('editOrderForm').addEventListener('submit', function(e) 
     const orderItems = [];
     document.querySelectorAll('#currentItemsTable tr').forEach(row => {
         const productName = row.cells[0].textContent.trim();
+        const sizeId = row.querySelector('.size-input')?.value || '';
+        const colorId = row.querySelector('.color-input')?.value || '';
         const quantity = parseFloat(row.querySelector('.quantity-input').value) || 0;
         const unitPrice = parseFloat(row.querySelector('.price-input').value) || 0;
         const totalPrice = quantity * unitPrice;
@@ -320,6 +358,8 @@ document.getElementById('editOrderForm').addEventListener('submit', function(e) 
         if (productName && quantity > 0 && unitPrice > 0) {
             orderItems.push({
                 product_name: productName,
+                size: sizeId,
+                color: colorId,
                 quantity: quantity,
                 unit_price: unitPrice,
                 total_price: totalPrice
@@ -379,6 +419,8 @@ function updateItemTotal(itemId) {
 
 function addNewItem() {
     const productSelect = document.getElementById('newProductSelect');
+    const sizeSelect = document.getElementById('newItemSize');
+    const colorSelect = document.getElementById('newItemColor');
     const quantity = parseInt(document.getElementById('newItemQuantity').value) || 1;
     const price = parseFloat(document.getElementById('newItemPrice').value) || 0;
     
@@ -388,13 +430,35 @@ function addNewItem() {
     }
     
     const productName = productSelect.options[productSelect.selectedIndex].text.split(' - ')[0];
+    const sizeId = sizeSelect.value;
+    const colorId = colorSelect.value;
     const total = quantity * price;
+    
+    // Get size and color names for display
+    const sizeName = sizeSelect.options[sizeSelect.selectedIndex]?.text || '';
+    const colorName = colorSelect.options[colorSelect.selectedIndex]?.text || '';
     
     const tableBody = document.getElementById('currentItemsTable');
     const newRow = document.createElement('tr');
     newRow.setAttribute('data-item-id', itemCounter);
     newRow.innerHTML = `
         <td class="px-4 py-3 text-sm text-gray-900">${productName}</td>
+        <td class="px-4 py-3 text-sm text-gray-900">
+            <select class="w-20 px-2 py-1 border rounded size-input" data-item-id="${itemCounter}">
+                <option value="">Select Size</option>
+                ${Array.from(sizeSelect.options).map(option => 
+                    `<option value="${option.value}" ${option.value === sizeId ? 'selected' : ''}>${option.text}</option>`
+                ).join('')}
+            </select>
+        </td>
+        <td class="px-4 py-3 text-sm text-gray-900">
+            <select class="w-20 px-2 py-1 border rounded color-input" data-item-id="${itemCounter}">
+                <option value="">Select Color</option>
+                ${Array.from(colorSelect.options).map(option => 
+                    `<option value="${option.value}" ${option.value === colorId ? 'selected' : ''}>${option.text}</option>`
+                ).join('')}
+            </select>
+        </td>
         <td class="px-4 py-3 text-sm text-gray-900">
             <input type="number" class="w-16 px-2 py-1 border rounded quantity-input" 
                    value="${quantity}" min="1" data-item-id="${itemCounter}">
@@ -427,6 +491,8 @@ function addNewItem() {
     
     // Clear form
     productSelect.value = '';
+    sizeSelect.value = '';
+    colorSelect.value = '';
     document.getElementById('newItemQuantity').value = 1;
     document.getElementById('newItemPrice').value = '';
     
