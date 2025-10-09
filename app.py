@@ -1174,8 +1174,9 @@ def sales_orders():
         flash('You do not have permission to view sales orders', 'error')
         return redirect(url_for('dashboard'))
     
-    # Get date filter
+    # Get filters
     date_filter = request.args.get('date', datetime.now().strftime('%Y-%m-%d'))
+    search_query = request.args.get('search', '').strip()
     
     # Get sales for the selected date
     sales_ref = db.collection('sales')
@@ -1255,7 +1256,38 @@ def sales_orders():
     orders_list = list(orders.values())
     orders_list.sort(key=lambda x: x.get('sale_date', datetime.min), reverse=True)
     
-    return render_template('sales_orders.html', orders=orders_list, selected_date=date_filter, total_revenue=total_revenue)
+    # Apply search filter if search query is provided
+    if search_query:
+        filtered_orders = []
+        search_lower = search_query.lower()
+        
+        for order in orders_list:
+            # Search in order ID
+            if search_lower in order['order_id'].lower():
+                filtered_orders.append(order)
+                continue
+            
+            # Search in customer name
+            if search_lower in order['customer_name'].lower():
+                filtered_orders.append(order)
+                continue
+            
+            # Search in customer phone
+            if search_lower in order['customer_phone'].lower():
+                filtered_orders.append(order)
+                continue
+            
+            # Search in product names
+            for item in order['order_items']:
+                if search_lower in item['product_name'].lower():
+                    filtered_orders.append(order)
+                    break
+        
+        orders_list = filtered_orders
+        # Recalculate total revenue for filtered results
+        total_revenue = sum(order['order_total'] for order in orders_list)
+    
+    return render_template('sales_orders.html', orders=orders_list, selected_date=date_filter, search_query=search_query, total_revenue=total_revenue)
 
 @app.route('/import_excel', methods=['GET', 'POST'])
 def import_excel():

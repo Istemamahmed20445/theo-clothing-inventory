@@ -14,19 +14,50 @@
         </div>
     </div>
 
-    <!-- Date Filter -->
+    <!-- Filters -->
     <div class="bg-white rounded-lg shadow p-6">
-        <form method="GET" class="flex items-center space-x-4">
-            <div>
-                <label for="date" class="block text-sm font-medium text-gray-700 mb-2">Select Date</label>
-                <input type="date" id="date" name="date" value="{{ selected_date }}" 
-                       class="px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary">
+        <form method="GET" class="space-y-4">
+            <div class="flex flex-col lg:flex-row lg:items-end lg:space-x-4 space-y-4 lg:space-y-0">
+                <!-- Date Filter -->
+                <div>
+                    <label for="date" class="block text-sm font-medium text-gray-700 mb-2">Select Date</label>
+                    <input type="date" id="date" name="date" value="{{ selected_date }}" 
+                           class="px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary">
+                </div>
+                
+                <!-- Search Filter -->
+                <div class="flex-grow">
+                    <label for="search" class="block text-sm font-medium text-gray-700 mb-2">Search Orders</label>
+                    <div class="flex">
+                        <input type="text" id="search" name="search" value="{{ search_query or '' }}" 
+                               placeholder="Order ID, Customer Name, Phone, or Product..."
+                               class="flex-grow px-3 py-2 border border-gray-300 rounded-l-lg focus:outline-none focus:ring-2 focus:ring-primary"
+                               onkeypress="handleSearchKeypress(event)">
+                        <button type="submit" 
+                                class="px-4 py-2 bg-primary text-white rounded-r-lg hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-primary transition-colors duration-200">
+                            <i class="fas fa-search"></i>
+                        </button>
+                        {% if search_query %}
+                        <a href="{{ url_for('sales_orders', date=selected_date) }}" 
+                           class="ml-2 px-3 py-2 bg-gray-500 text-white rounded-lg hover:bg-gray-600 focus:outline-none focus:ring-2 focus:ring-gray-500 transition-colors duration-200">
+                            <i class="fas fa-times"></i>
+                        </a>
+                        {% endif %}
+                    </div>
+                </div>
             </div>
-            <div class="flex items-end">
-                <button type="submit" class="bg-primary text-white px-4 py-2 rounded-lg hover:bg-blue-700">
-                    <i class="fas fa-filter mr-2"></i>Filter
-                </button>
+            
+            <!-- Search Results Info -->
+            {% if search_query %}
+            <div class="p-3 bg-blue-50 border border-blue-200 rounded-lg">
+                <div class="flex items-center">
+                    <i class="fas fa-info-circle text-blue-600 mr-2"></i>
+                    <span class="text-sm text-blue-800">
+                        Showing {{ orders|count }} order{{ 's' if orders|count != 1 else '' }} matching "{{ search_query }}"
+                    </span>
+                </div>
             </div>
+            {% endif %}
         </form>
     </div>
 
@@ -277,6 +308,19 @@ function toggleOrder(orderId) {
         details.classList.add('hidden');
         chevron.style.transform = 'rotate(0deg)';
     }
+}
+
+// Search functionality
+function handleSearchKeypress(event) {
+    if (event.key === 'Enter') {
+        event.preventDefault();
+        performSearch();
+    }
+}
+
+function performSearch() {
+    const form = document.querySelector('form');
+    form.submit();
 }
 
 // Auto-expand first order for better UX
