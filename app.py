@@ -2054,36 +2054,114 @@ def export_delivery_route():
         # Sort by delivery type and address for route optimization
         delivered_orders.sort(key=lambda x: (x['Delivery Type'], x['Address']))
         
+        # Group orders by customer for better formatting
+        grouped_orders = {}
+        for order in delivered_orders:
+            order_id = order['Order ID']
+            if order_id not in grouped_orders:
+                grouped_orders[order_id] = {
+                    'Order ID': order['Order ID'],
+                    'Customer Name': order['Customer Name'],
+                    'Phone': order['Phone'],
+                    'Address': order['Address'],
+                    'Delivery Type': order['Delivery Type'],
+                    'Total Amount': order['Total Amount'],
+                    'Advance Payment': order['Advance Payment'],
+                    'Remaining Amount': order['Remaining Amount'],
+                    'Order Note': order['Order Note'],
+                    'Delivery Date': order['Delivery Date'],
+                    'Products': []
+                }
+            
+            # Add product details to the grouped order
+            grouped_orders[order_id]['Products'].append({
+                'Product': order['Product'],
+                'Size': order['Size'],
+                'Color': order['Color'],
+                'Quantity': order['Quantity']
+            })
+        
+        # Create formatted delivery list
+        formatted_delivery_list = []
+        for order_id, order_data in grouped_orders.items():
+            # First row: Customer info + first product
+            if order_data['Products']:
+                first_product = order_data['Products'][0]
+                formatted_delivery_list.append({
+                    'Order ID': order_data['Order ID'],
+                    'Customer Name': order_data['Customer Name'],
+                    'Phone': order_data['Phone'],
+                    'Address': order_data['Address'],
+                    'Product': first_product['Product'],
+                    'Size': first_product['Size'],
+                    'Color': first_product['Color'],
+                    'Quantity': first_product['Quantity'],
+                    'Delivery Type': order_data['Delivery Type'],
+                    'Total Amount': order_data['Total Amount'],
+                    'Advance Payment': order_data['Advance Payment'],
+                    'Remaining Amount': order_data['Remaining Amount'],
+                    'Order Note': order_data['Order Note'],
+                    'Delivery Date': order_data['Delivery Date']
+                })
+                
+                # Additional rows: Empty customer info + remaining products
+                for product in order_data['Products'][1:]:
+                    formatted_delivery_list.append({
+                        'Order ID': '',  # Empty for grouping
+                        'Customer Name': '',  # Empty for grouping
+                        'Phone': '',  # Empty for grouping
+                        'Address': '',  # Empty for grouping
+                        'Product': product['Product'],
+                        'Size': product['Size'],
+                        'Color': product['Color'],
+                        'Quantity': product['Quantity'],
+                        'Delivery Type': '',  # Empty for grouping
+                        'Total Amount': '',  # Empty for grouping
+                        'Advance Payment': '',  # Empty for grouping
+                        'Remaining Amount': '',  # Empty for grouping
+                        'Order Note': '',  # Empty for grouping
+                        'Delivery Date': ''  # Empty for grouping
+                    })
+        
         # Create Excel file with multiple sheets
         output = BytesIO()
         with pd.ExcelWriter(output, engine='openpyxl') as writer:
-            # Sheet 1: Delivery List
-            df_delivery = pd.DataFrame(delivered_orders)
+            # Sheet 1: Delivery List (formatted)
+            df_delivery = pd.DataFrame(formatted_delivery_list)
             df_delivery.to_excel(writer, sheet_name='Delivery List', index=False)
             
             # Sheet 2: Route Optimization (grouped by area)
-            inside_dhaka = [order for order in delivered_orders if order['Delivery Type'] == 'Inside Dhaka']
-            outside_dhaka = [order for order in delivered_orders if order['Delivery Type'] == 'Outside Dhaka']
+            inside_dhaka_formatted = [order for order in formatted_delivery_list if order['Delivery Type'] == 'Inside Dhaka']
+            outside_dhaka_formatted = [order for order in formatted_delivery_list if order['Delivery Type'] == 'Outside Dhaka']
             
-            if inside_dhaka:
-                df_inside = pd.DataFrame(inside_dhaka)
+            if inside_dhaka_formatted:
+                df_inside = pd.DataFrame(inside_dhaka_formatted)
                 df_inside.to_excel(writer, sheet_name='Inside Dhaka Route', index=False)
             
-            if outside_dhaka:
-                df_outside = pd.DataFrame(outside_dhaka)
+            if outside_dhaka_formatted:
+                df_outside = pd.DataFrame(outside_dhaka_formatted)
                 df_outside.to_excel(writer, sheet_name='Outside Dhaka Route', index=False)
             
-            # Sheet 3: Delivery Checklist
+            # Sheet 3: Delivery Checklist (grouped by order)
             checklist_data = []
-            for order in delivered_orders:
+            for order_id, order_data in grouped_orders.items():
+                # Combine all products for this order
+                products_list = []
+                total_quantity = 0
+                for product in order_data['Products']:
+                    products_list.append(f"{product['Product']} ({product['Size']}, {product['Color']})")
+                    total_quantity += product['Quantity']
+                
+                products_text = '; '.join(products_list)
+                
                 checklist_data.append({
-                    'Order ID': order['Order ID'],
-                    'Customer': order['Customer Name'],
-                    'Phone': order['Phone'],
-                    'Address': order['Address'],
-                    'Products': f"{order['Product']} ({order['Size']}, {order['Color']})",
-                    'Quantity': order['Quantity'],
-                    'Amount to Collect': order['Remaining Amount'],
+                    'Order ID': order_data['Order ID'],
+                    'Customer': order_data['Customer Name'],
+                    'Phone': order_data['Phone'],
+                    'Address': order_data['Address'],
+                    'Products': products_text,
+                    'Quantity': total_quantity,
+                    'Amount to Collect': order_data['Remaining Amount'],
                     'Delivery Confirmed': '',  # Empty for driver to check
                     'Payment Received': '',    # Empty for driver to check
                     'Customer Signature': '',  # Empty for driver to sign
