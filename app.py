@@ -1289,6 +1289,49 @@ def print_receipt(order_id):
             flash('Order not found', 'error')
             return redirect(url_for('sales_orders'))
         
+        # OPTIMIZATION: Pre-fetch all categories, sizes, and colors in batch (same as sales_orders)
+        categories_cache = {}
+        sizes_cache = {}
+        colors_cache = {}
+        
+        # Collect all unique IDs first
+        all_category_ids = set()
+        all_size_ids = set()
+        all_color_ids = set()
+        
+        for sale in sales:
+            sale_data = sale.to_dict()
+            if sale_data.get('category'):
+                all_category_ids.add(sale_data.get('category'))
+            if sale_data.get('size'):
+                all_size_ids.add(sale_data.get('size'))
+            if sale_data.get('color'):
+                all_color_ids.add(sale_data.get('color'))
+        
+        # Batch fetch categories
+        if all_category_ids:
+            categories_ref = db.collection('categories')
+            for cat_id in all_category_ids:
+                cat_doc = categories_ref.document(cat_id).get()
+                if cat_doc.exists:
+                    categories_cache[cat_id] = cat_doc.to_dict().get('name', '')
+        
+        # Batch fetch sizes
+        if all_size_ids:
+            sizes_ref = db.collection('sizes')
+            for size_id in all_size_ids:
+                size_doc = sizes_ref.document(size_id).get()
+                if size_doc.exists:
+                    sizes_cache[size_id] = size_doc.to_dict().get('name', '')
+        
+        # Batch fetch colors
+        if all_color_ids:
+            colors_ref = db.collection('colors')
+            for color_id in all_color_ids:
+                color_doc = colors_ref.document(color_id).get()
+                if color_doc.exists:
+                    colors_cache[color_id] = color_doc.to_dict().get('name', '')
+        
         # Group sales by order_id (same as sales_orders route)
         orders = {}
         for sale in sales:
@@ -1313,9 +1356,21 @@ def print_receipt(order_id):
                     'order_total': 0
                 }
             
-            # Add item to order
+            # Get resolved names for size and color
+            category_name = categories_cache.get(sale_data.get('category'), '')
+            size_name = sizes_cache.get(sale_data.get('size'), '')
+            color_name = colors_cache.get(sale_data.get('color'), '')
+            
+            # Add item to order with resolved names
             orders[order_id_key]['order_items'].append({
+                'id': sale.id,
                 'product_name': sale_data.get('product_name', 'Unknown'),
+                'category_id': sale_data.get('category', ''),
+                'category_name': category_name,
+                'size_id': sale_data.get('size', ''),
+                'size_name': size_name,
+                'color_id': sale_data.get('color', ''),
+                'color_name': color_name,
                 'quantity': sale_data.get('quantity', 1),
                 'unit_price': sale_data.get('unit_price', 0),
                 'total_price': sale_data.get('total_price', 0)
