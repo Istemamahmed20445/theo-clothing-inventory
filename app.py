@@ -3,7 +3,7 @@ import firebase_admin
 from firebase_admin import credentials, firestore, storage
 from google.cloud.firestore_v1 import FieldFilter
 import os
-from datetime import datetime
+from datetime import datetime, timedelta
 import pandas as pd
 import matplotlib.pyplot as plt
 import matplotlib
@@ -1982,6 +1982,148 @@ def update_order():
     except Exception as e:
         return jsonify({'error': str(e)}), 500
 
+@app.route('/export_sales_analytics')
+def export_sales_analytics():
+    """Export sales analytics with charts for daily or monthly reports"""
+    try:
+        period = request.args.get('period', 'daily')  # daily or monthly
+        date_str = request.args.get('date', '')
+        
+        if not date_str:
+            return jsonify({'error': 'Date parameter is required'}), 400
+        
+        # Parse date based on period type
+        if period == 'daily':
+            target_date = datetime.strptime(date_str, '%Y-%m-%d').date()
+            start_date = target_date
+            end_date = target_date
+        else:  # monthly
+            year, month = map(int, date_str.split('-'))
+            start_date = datetime(year, month, 1).date()
+            # Get last day of month
+            if month == 12:
+                end_date = datetime(year + 1, 1, 1).date() - timedelta(days=1)
+            else:
+                end_date = datetime(year, month + 1, 1).date() - timedelta(days=1)
+        
+        # Get all sales records
+        sales_ref = db.collection('sales')
+        sales_query = sales_ref.stream()
+        
+        sold_items = []
+        returned_items = []
+        
+        for doc in sales_query:
+            sale_data = doc.to_dict()
+            sale_data['id'] = doc.id
+            
+            # Extract date from various fields
+            sale_date = None
+            
+            # Check sale_date first
+            sale_date_field = sale_data.get('sale_date')
+            if sale_date_field:
+                if hasattr(sale_date_field, 'date'):
+                    sale_date = sale_date_field.date()
+                elif isinstance(sale_date_field, str):
+                    sale_date = datetime.strptime(sale_date_field, '%Y-%m-%d').date()
+            
+            # Extract from order_id if no sale_date
+            if not sale_date:
+                order_id = sale_data.get('order_id', '')
+                if order_id.startswith('ORDER') and len(order_id) >= 14:
+                    try:
+                        date_str_from_id = order_id[5:13]  # Extract YYYYMMDD
+                        sale_date = datetime.strptime(date_str_from_id, '%Y%m%d').date()
+                    except:
+                        pass
+            
+            # Check created_at as fallback
+            if not sale_date:
+                created_at = sale_data.get('created_at')
+                if created_at:
+                    if hasattr(created_at, 'date'):
+                        sale_date = created_at.date()
+                    elif isinstance(created_at, str):
+                        sale_date = datetime.fromisoformat(created_at.replace('Z', '+00:00')).date()
+            
+            # Filter by date range
+            if sale_date and start_date <= sale_date <= end_date:
+                # Get product, size, and color names
+                product_name = get_name_from_id('products', sale_data.get('product_id'))
+                size_name = get_name_from_id('sizes', sale_data.get('size'))
+                color_name = get_name_from_id('colors', sale_data.get('color'))
+                
+                item_data = {
+                    'Product Name': product_name,
+                    'Size': size_name,
+                    'Color': color_name,
+                    'Quantity': sale_data.get('quantity', 0),
+                    'Unit Price': sale_data.get('unit_price', 0),
+                    'Total Price': sale_data.get('total_price', 0),
+                    'Date Sold': sale_date.strftime('%Y-%m-%d'),
+                    'Customer': sale_data.get('customer_name', ''),
+                    'Order ID': sale_data.get('order_id', ''),
+                    'Status': sale_data.get('order_status', 'pending')
+                }
+                
+                # Categorize by status
+                if sale_data.get('order_status') == 'returned':
+                    returned_items.append(item_data)
+                else:
+                    sold_items.append(item_data)
+        
+        # Create Excel file with multiple sheets
+        output = BytesIO()
+        with pd.ExcelWriter(output, engine='openpyxl') as writer:
+            # Sold Items Sheet
+            if sold_items:
+                sold_df = pd.DataFrame(sold_items)
+                sold_df.to_excel(writer, sheet_name='Sold Items', index=False)
+                
+                # Create charts for sold items
+                _create_sales_charts(sold_df, writer, 'Top Selling Products', period)
+            
+            # Returned Items Sheet
+            if returned_items:
+                returned_df = pd.DataFrame(returned_items)
+                returned_df.to_excel(writer, sheet_name='Returned Items', index=False)
+                
+                # Create charts for returned items
+                _create_sales_charts(returned_df, writer, 'Top Returned Products', period)
+            
+            # Summary Sheet
+            summary_data = {
+                'Metric': ['Total Sold Items', 'Total Returned Items', 'Total Revenue', 'Total Returns Value'],
+                'Value': [
+                    len(sold_items),
+                    len(returned_items),
+                    sum(item['Total Price'] for item in sold_items),
+                    sum(item['Total Price'] for item in returned_items)
+                ]
+            }
+            summary_df = pd.DataFrame(summary_data)
+            summary_df.to_excel(writer, sheet_name='Summary', index=False)
+        
+        output.seek(0)
+        
+        # Generate filename
+        if period == 'daily':
+            filename = f'sales_report_{date_str}.xlsx'
+        else:
+            filename = f'sales_report_{date_str}.xlsx'
+        
+        return send_file(
+            output,
+            as_attachment=True,
+            download_name=filename,
+            mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+        )
+        
+    except Exception as e:
+        print(f"Error in export_sales_analytics: {str(e)}")
+        return jsonify({'error': str(e)}), 500
+
 @app.route('/export_delivery_route')
 def export_delivery_route():
     """Enhanced delivery report with route optimization and delivery checklist"""
@@ -2217,6 +2359,122 @@ def export_delivery_route():
         
     except Exception as e:
         return jsonify({'error': str(e)}), 500
+
+def _create_sales_charts(df, writer, chart_title, period):
+    """Create charts for sales data"""
+    try:
+        if df.empty:
+            return
+        
+        # Group by product name and sum quantities
+        product_stats = df.groupby('Product Name').agg({
+            'Quantity': 'sum',
+            'Total Price': 'sum'
+        }).reset_index()
+        
+        # Sort by quantity and get top 10
+        top_products = product_stats.nlargest(10, 'Quantity')
+        
+        if top_products.empty:
+            return
+        
+        # Create bar chart
+        plt.figure(figsize=(12, 8))
+        bars = plt.bar(range(len(top_products)), top_products['Quantity'])
+        plt.title(f'{chart_title} - {period.title()} Report', fontsize=16, fontweight='bold')
+        plt.xlabel('Products', fontsize=12)
+        plt.ylabel('Quantity Sold', fontsize=12)
+        plt.xticks(range(len(top_products)), top_products['Product Name'], rotation=45, ha='right')
+        
+        # Add value labels on bars
+        for i, bar in enumerate(bars):
+            height = bar.get_height()
+            plt.text(bar.get_x() + bar.get_width()/2., height + 0.1,
+                    f'{int(height)}', ha='center', va='bottom')
+        
+        plt.tight_layout()
+        
+        # Save chart to BytesIO
+        chart_buffer = BytesIO()
+        plt.savefig(chart_buffer, format='png', dpi=300, bbox_inches='tight')
+        chart_buffer.seek(0)
+        plt.close()
+        
+        # Create pie chart
+        plt.figure(figsize=(10, 8))
+        # Get top 5 for pie chart
+        top_5 = top_products.head(5)
+        others_qty = top_products.iloc[5:]['Quantity'].sum() if len(top_products) > 5 else 0
+        
+        labels = list(top_5['Product Name'])
+        sizes = list(top_5['Quantity'])
+        
+        if others_qty > 0:
+            labels.append('Others')
+            sizes.append(others_qty)
+        
+        colors = plt.cm.Set3(range(len(labels)))
+        wedges, texts, autotexts = plt.pie(sizes, labels=labels, autopct='%1.1f%%', 
+                                          colors=colors, startangle=90)
+        
+        plt.title(f'{chart_title} Distribution - {period.title()} Report', 
+                 fontsize=16, fontweight='bold')
+        
+        # Improve text readability
+        for autotext in autotexts:
+            autotext.set_color('white')
+            autotext.set_fontweight('bold')
+        
+        plt.axis('equal')
+        plt.tight_layout()
+        
+        # Save pie chart to BytesIO
+        pie_buffer = BytesIO()
+        plt.savefig(pie_buffer, format='png', dpi=300, bbox_inches='tight')
+        pie_buffer.seek(0)
+        plt.close()
+        
+        # Add charts to Excel
+        workbook = writer.book
+        
+        # Create charts sheet
+        chart_sheet_name = f'{chart_title.replace(" ", "_")}_Charts'
+        chart_sheet = workbook.create_sheet(chart_sheet_name)
+        
+        # Add bar chart
+        from openpyxl.drawing.image import Image
+        bar_img = Image(chart_buffer)
+        bar_img.width = 600
+        bar_img.height = 400
+        chart_sheet.add_image(bar_img, 'A1')
+        
+        # Add pie chart
+        pie_img = Image(pie_buffer)
+        pie_img.width = 500
+        pie_img.height = 400
+        chart_sheet.add_image(pie_img, 'K1')
+        
+        # Add summary data
+        from openpyxl.styles import Font
+        chart_sheet['A25'] = 'Top Products Summary:'
+        chart_sheet['A25'].font = Font(bold=True, size=14)
+        
+        row = 26
+        for _, product in top_products.iterrows():
+            chart_sheet[f'A{row}'] = product['Product Name']
+            chart_sheet[f'B{row}'] = product['Quantity']
+            chart_sheet[f'C{row}'] = f"৳{product['Total Price']:.2f}"
+            row += 1
+        
+        # Style the summary
+        chart_sheet['A26'].font = Font(bold=True)
+        chart_sheet['B26'].font = Font(bold=True)
+        chart_sheet['C26'].font = Font(bold=True)
+        
+        
+    except Exception as e:
+        print(f"Error creating charts: {str(e)}")
+        plt.close('all')  # Close any open plots
 
 def _style_delivery_sheet(worksheet):
     """Style the delivery sheet"""
@@ -2662,7 +2920,7 @@ def api_daily_sales(date):
     
     try:
         # Parse date
-        from datetime import datetime, timedelta
+        from datetime import datetime, timedelta, timedelta
         target_date = datetime.strptime(date, '%Y-%m-%d').date()
         
         # Convert to datetime for Firebase query
@@ -2694,7 +2952,7 @@ def api_monthly_sales(year, month):
         return jsonify({'error': 'Not authenticated'}), 401
     
     try:
-        from datetime import datetime
+        from datetime import datetime, timedelta
         year, month = int(year), int(month)
         
         # Calculate month boundaries as datetime objects
@@ -2730,7 +2988,7 @@ def api_sales_analytics():
         return jsonify({'error': 'Not authenticated'}), 401
     
     try:
-        from datetime import datetime, timedelta
+        from datetime import datetime, timedelta, timedelta
         from collections import defaultdict
         
         # Get sales from last 12 months using datetime objects

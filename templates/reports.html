@@ -116,6 +116,51 @@
             </div>
         </div>
 
+        <!-- Sales Section -->
+        <div class="bg-white shadow rounded-lg p-6 mt-6">
+            <div class="flex flex-col lg:flex-row lg:items-center lg:space-x-4 space-y-4 lg:space-y-0">
+                <div class="flex-grow">
+                    <h3 class="text-lg font-medium text-gray-900 mb-2">
+                        <i class="fas fa-chart-line mr-2 text-green-600"></i>Sales
+                    </h3>
+                    <p class="text-sm text-gray-600">Generate sales reports with analytics, charts, and returned items tracking</p>
+                </div>
+                
+                <!-- Period Selection -->
+                <div class="flex flex-col space-y-2">
+                    <div>
+                        <label for="sales_period_type" class="block text-sm font-medium text-gray-700 mb-1">Period Type</label>
+                        <select id="sales_period_type" class="block w-full border-gray-300 rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500 sm:text-sm">
+                            <option value="daily">Daily Report</option>
+                            <option value="monthly">Monthly Report</option>
+                        </select>
+                    </div>
+                    
+                    <!-- Daily Date Picker -->
+                    <div id="sales_daily_picker">
+                        <label for="sales_date" class="block text-sm font-medium text-gray-700 mb-1">Select Date</label>
+                        <input type="date" id="sales_date" name="sales_date" 
+                               class="block w-full border-gray-300 rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500 sm:text-sm">
+                    </div>
+                    
+                    <!-- Monthly Date Picker -->
+                    <div id="sales_monthly_picker" class="hidden">
+                        <label for="sales_month" class="block text-sm font-medium text-gray-700 mb-1">Select Month</label>
+                        <input type="month" id="sales_month" name="sales_month" 
+                               class="block w-full border-gray-300 rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500 sm:text-sm">
+                    </div>
+                </div>
+                
+                <!-- Generate Button -->
+                <div class="flex items-end">
+                    <button id="generateSalesBtn" 
+                            class="bg-green-600 text-white px-6 py-2 rounded-md hover:bg-green-700 focus:outline-none focus:ring-2 focus:ring-green-500 flex items-center">
+                        <i class="fas fa-chart-bar mr-2"></i>Generate Sales Report
+                    </button>
+                </div>
+            </div>
+        </div>
+
         <!-- Go to Delivery Section -->
         <div class="bg-white shadow rounded-lg p-6 mt-6">
             <div class="flex flex-col lg:flex-row lg:items-center lg:space-x-4 space-y-4 lg:space-y-0">
@@ -186,6 +231,65 @@ document.addEventListener('DOMContentLoaded', function() {
     const today = new Date();
     document.getElementById('production_date').value = today.toISOString().split('T')[0];
     document.getElementById('delivery_date').value = today.toISOString().split('T')[0];
+    document.getElementById('sales_date').value = today.toISOString().split('T')[0];
+    document.getElementById('sales_month').value = today.toISOString().substring(0, 7);
+    
+    // Sales period type change handler
+    document.getElementById('sales_period_type').addEventListener('change', function() {
+        const periodType = this.value;
+        const dailyPicker = document.getElementById('sales_daily_picker');
+        const monthlyPicker = document.getElementById('sales_monthly_picker');
+        
+        if (periodType === 'daily') {
+            dailyPicker.classList.remove('hidden');
+            monthlyPicker.classList.add('hidden');
+        } else {
+            dailyPicker.classList.add('hidden');
+            monthlyPicker.classList.remove('hidden');
+        }
+    });
+    
+    // Generate Sales Report button handler
+    document.getElementById('generateSalesBtn').addEventListener('click', function() {
+        const periodType = document.getElementById('sales_period_type').value;
+        let selectedDate, downloadUrl;
+        
+        if (periodType === 'daily') {
+            selectedDate = document.getElementById('sales_date').value;
+            if (!selectedDate) {
+                alert('Please select a date');
+                return;
+            }
+            downloadUrl = `/export_sales_analytics?period=daily&date=${selectedDate}`;
+        } else {
+            selectedDate = document.getElementById('sales_month').value;
+            if (!selectedDate) {
+                alert('Please select a month');
+                return;
+            }
+            downloadUrl = `/export_sales_analytics?period=monthly&date=${selectedDate}`;
+        }
+        
+        // Show loading state
+        const button = event.target;
+        const originalText = button.innerHTML;
+        button.innerHTML = '<i class="fas fa-spinner fa-spin mr-2"></i>Generating...';
+        button.disabled = true;
+        
+        // Create temporary link and trigger download
+        const link = document.createElement('a');
+        link.href = downloadUrl;
+        link.style.display = 'none';
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        
+        // Reset button state after a delay
+        setTimeout(() => {
+            button.innerHTML = originalText;
+            button.disabled = false;
+        }, 3000);
+    });
     
     // Go for Production button handler
     document.getElementById('goForProductionBtn').addEventListener('click', function() {
