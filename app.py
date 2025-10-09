@@ -1334,60 +1334,89 @@ def print_receipt(order_id):
         buffer = BytesIO()
         # Custom page size: 1/3 of A4 width, full height
         custom_page_size = (A4[0] / 3, A4[1])  # Width = A4 width / 3, Height = A4 height
-        doc = SimpleDocTemplate(buffer, pagesize=custom_page_size, rightMargin=20, leftMargin=20, topMargin=30, bottomMargin=20)
+        doc = SimpleDocTemplate(buffer, pagesize=custom_page_size, rightMargin=15, leftMargin=15, topMargin=20, bottomMargin=15)
         
         # Styles
         styles = getSampleStyleSheet()
+        # Enhanced styles for better receipt appearance
         title_style = ParagraphStyle(
             'CustomTitle',
             parent=styles['Heading1'],
-            fontSize=16,
-            spaceAfter=15,
+            fontSize=14,
+            spaceAfter=12,
             alignment=TA_CENTER,
-            textColor=rl_colors.HexColor('#000080')
+            textColor=rl_colors.HexColor('#1a365d'),
+            fontName='Helvetica-Bold'
+        )
+        
+        subtitle_style = ParagraphStyle(
+            'CustomSubtitle',
+            parent=styles['Normal'],
+            fontSize=8,
+            spaceAfter=8,
+            alignment=TA_CENTER,
+            textColor=rl_colors.HexColor('#4a5568'),
+            fontName='Helvetica'
         )
         
         heading_style = ParagraphStyle(
             'CustomHeading',
             parent=styles['Heading2'],
-            fontSize=10,
-            spaceAfter=6,
+            fontSize=9,
+            spaceAfter=4,
             alignment=TA_LEFT,
-            textColor=rl_colors.HexColor('#000080')
+            textColor=rl_colors.HexColor('#2d3748'),
+            fontName='Helvetica-Bold'
         )
         
         normal_style = ParagraphStyle(
             'CustomNormal',
             parent=styles['Normal'],
-            fontSize=8,
-            spaceAfter=6,
-            alignment=TA_LEFT
+            fontSize=7,
+            spaceAfter=3,
+            alignment=TA_LEFT,
+            fontName='Helvetica'
+        )
+        
+        small_style = ParagraphStyle(
+            'CustomSmall',
+            parent=styles['Normal'],
+            fontSize=6,
+            spaceAfter=2,
+            alignment=TA_LEFT,
+            fontName='Helvetica'
         )
         
         # Build PDF content
         story = []
         
-        # Header
+        # Header with decorative line
         story.append(Paragraph("THEO CLOTHING", title_style))
+        story.append(Paragraph("Inventory System", subtitle_style))
         story.append(Paragraph("Sales Receipt", heading_style))
-        story.append(Spacer(1, 20))
+        
+        # Decorative line
+        story.append(Paragraph("_" * 30, normal_style))
+        story.append(Spacer(1, 8))
         
         # Order Information
         story.append(Paragraph("Order Information", heading_style))
         order_info_data = [
             ['Order ID:', order['order_id']],
-            ['Date:', order['sale_date'].strftime('%B %d, %Y at %I:%M %p') if hasattr(order['sale_date'], 'strftime') else str(order['sale_date'])],
+            ['Date:', order['sale_date'].strftime('%d/%m/%Y %I:%M %p') if hasattr(order['sale_date'], 'strftime') else str(order['sale_date'])],
             ['Status:', order['order_status'].title()]
         ]
-        order_info_table = Table(order_info_data, colWidths=[1.5*inch, 3*inch])
+        order_info_table = Table(order_info_data, colWidths=[1.2*inch, 2.3*inch])
         order_info_table.setStyle(TableStyle([
             ('ALIGN', (0, 0), (-1, -1), 'LEFT'),
             ('FONTNAME', (0, 0), (0, -1), 'Helvetica-Bold'),
-            ('FONTSIZE', (0, 0), (-1, -1), 10),
-            ('BOTTOMPADDING', (0, 0), (-1, -1), 6),
+            ('FONTSIZE', (0, 0), (-1, -1), 7),
+            ('BOTTOMPADDING', (0, 0), (-1, -1), 3),
+            ('LEFTPADDING', (0, 0), (-1, -1), 0),
+            ('RIGHTPADDING', (0, 0), (-1, -1), 0),
         ]))
         story.append(order_info_table)
-        story.append(Spacer(1, 20))
+        story.append(Spacer(1, 8))
         
         # Customer Information
         story.append(Paragraph("Customer Information", heading_style))
@@ -1398,82 +1427,100 @@ def print_receipt(order_id):
         if order['customer_address']:
             customer_data.append(['Address:', order['customer_address']])
         
-        customer_table = Table(customer_data, colWidths=[1.5*inch, 3*inch])
+        customer_table = Table(customer_data, colWidths=[1.2*inch, 2.3*inch])
         customer_table.setStyle(TableStyle([
             ('ALIGN', (0, 0), (-1, -1), 'LEFT'),
             ('FONTNAME', (0, 0), (0, -1), 'Helvetica-Bold'),
-            ('FONTSIZE', (0, 0), (-1, -1), 10),
-            ('BOTTOMPADDING', (0, 0), (-1, -1), 6),
+            ('FONTSIZE', (0, 0), (-1, -1), 7),
+            ('BOTTOMPADDING', (0, 0), (-1, -1), 3),
+            ('LEFTPADDING', (0, 0), (-1, -1), 0),
+            ('RIGHTPADDING', (0, 0), (-1, -1), 0),
         ]))
         story.append(customer_table)
-        story.append(Spacer(1, 20))
+        story.append(Spacer(1, 8))
         
         # Order Items
         story.append(Paragraph("Order Items", heading_style))
-        items_data = [['Product', 'Qty', 'Unit Price', 'Total']]
+        items_data = [['Product', 'Qty', 'Price', 'Total']]
         for item in order['order_items']:
             items_data.append([
-                item['product_name'],
+                item['product_name'][:20] + '...' if len(item['product_name']) > 20 else item['product_name'],
                 str(item['quantity']),
-                f"৳{item['unit_price']:.2f}",
-                f"৳{item['total_price']:.2f}"
+                f"৳{item['unit_price']:.0f}",
+                f"৳{item['total_price']:.0f}"
             ])
         
-        items_table = Table(items_data, colWidths=[3*inch, 0.8*inch, 1.2*inch, 1*inch])
+        items_table = Table(items_data, colWidths=[1.8*inch, 0.5*inch, 0.7*inch, 0.5*inch])
         items_table.setStyle(TableStyle([
-            ('BACKGROUND', (0, 0), (-1, 0), rl_colors.grey),
-            ('TEXTCOLOR', (0, 0), (-1, 0), rl_colors.whitesmoke),
+            ('BACKGROUND', (0, 0), (-1, 0), rl_colors.HexColor('#4a5568')),
+            ('TEXTCOLOR', (0, 0), (-1, 0), rl_colors.white),
             ('ALIGN', (0, 0), (-1, -1), 'CENTER'),
             ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
-            ('FONTSIZE', (0, 0), (-1, -1), 10),
-            ('BOTTOMPADDING', (0, 0), (-1, 0), 12),
-            ('BACKGROUND', (0, 1), (-1, -1), rl_colors.beige),
-            ('GRID', (0, 0), (-1, -1), 1, rl_colors.black)
+            ('FONTSIZE', (0, 0), (-1, -1), 7),
+            ('BOTTOMPADDING', (0, 0), (-1, 0), 4),
+            ('BACKGROUND', (0, 1), (-1, -1), rl_colors.HexColor('#f7fafc')),
+            ('GRID', (0, 0), (-1, -1), 0.5, rl_colors.HexColor('#e2e8f0')),
+            ('FONTSIZE', (0, 1), (0, -1), 6),  # Product names smaller
+            ('ALIGN', (0, 1), (0, -1), 'LEFT'),  # Product names left-aligned
         ]))
         story.append(items_table)
-        story.append(Spacer(1, 20))
+        story.append(Spacer(1, 8))
         
         # Order Summary
         story.append(Paragraph("Order Summary", heading_style))
         summary_data = [
-            ['Subtotal:', f"৳{order['subtotal']:.2f}"],
+            ['Subtotal:', f"৳{order['subtotal']:.0f}"],
         ]
         if order['delivery_charge'] > 0:
-            summary_data.append(['Delivery Charge:', f"৳{order['delivery_charge']:.2f}"])
-            summary_data.append(['Delivery Option:', order['delivery_option'].replace('_', ' ').title()])
+            summary_data.append(['Delivery:', f"৳{order['delivery_charge']:.0f}"])
+            summary_data.append(['Type:', order['delivery_option'].replace('_', ' ').title()])
         
-        summary_data.append(['Grand Total:', f"৳{order['order_total']:.2f}"])
+        summary_data.append(['Grand Total:', f"৳{order['order_total']:.0f}"])
         
         if order['advance_payment'] > 0:
-            summary_data.append(['Advance Payment:', f"৳{order['advance_payment']:.2f}"])
-            summary_data.append(['Remaining Amount:', f"৳{order['remaining_amount']:.2f}"])
+            summary_data.append(['Advance:', f"৳{order['advance_payment']:.0f}"])
+            summary_data.append(['Remaining:', f"৳{order['remaining_amount']:.0f}"])
         
-        summary_table = Table(summary_data, colWidths=[2*inch, 2.5*inch])
+        summary_table = Table(summary_data, colWidths=[1.5*inch, 2*inch])
         summary_table.setStyle(TableStyle([
             ('ALIGN', (0, 0), (-1, -1), 'LEFT'),
             ('FONTNAME', (0, 0), (0, -1), 'Helvetica-Bold'),
-            ('FONTSIZE', (0, 0), (-1, -1), 10),
-            ('BOTTOMPADDING', (0, 0), (-1, -1), 6),
-            ('LINEBELOW', (0, -2), (-1, -2), 1, rl_colors.black),
-            ('FONTNAME', (0, -1), (-1, -1), 'Helvetica-Bold'),
-            ('FONTSIZE', (0, -1), (-1, -1), 12),
+            ('FONTSIZE', (0, 0), (-1, -1), 7),
+            ('BOTTOMPADDING', (0, 0), (-1, -1), 3),
+            ('LEFTPADDING', (0, 0), (-1, -1), 0),
+            ('RIGHTPADDING', (0, 0), (-1, -1), 0),
+            ('LINEBELOW', (0, -3), (-1, -3), 1, rl_colors.HexColor('#e2e8f0')),
+            ('FONTNAME', (0, -2), (-1, -2), 'Helvetica-Bold'),
+            ('FONTSIZE', (0, -2), (-1, -2), 8),
+            ('TEXTCOLOR', (0, -2), (-1, -2), rl_colors.HexColor('#2d3748')),
         ]))
         story.append(summary_table)
         
         # Order Note
         if order['order_note']:
-            story.append(Spacer(1, 20))
+            story.append(Spacer(1, 8))
             story.append(Paragraph("Order Note", heading_style))
-            story.append(Paragraph(order['order_note'], normal_style))
+            story.append(Paragraph(order['order_note'], small_style))
         
         # Footer
-        story.append(Spacer(1, 30))
+        story.append(Spacer(1, 12))
+        story.append(Paragraph("_" * 30, normal_style))
+        story.append(Spacer(1, 4))
         story.append(Paragraph("Thank you for your business!", ParagraphStyle(
             'Footer',
             parent=styles['Normal'],
-            fontSize=12,
+            fontSize=8,
             alignment=TA_CENTER,
-            textColor=rl_colors.HexColor('#000080')
+            textColor=rl_colors.HexColor('#4a5568'),
+            fontName='Helvetica'
+        )))
+        story.append(Paragraph("THEO CLOTHING", ParagraphStyle(
+            'FooterBrand',
+            parent=styles['Normal'],
+            fontSize=7,
+            alignment=TA_CENTER,
+            textColor=rl_colors.HexColor('#2d3748'),
+            fontName='Helvetica-Bold'
         )))
         
         # Build PDF
