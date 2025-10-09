@@ -329,6 +329,124 @@ def delete_product(product_id):
     except Exception as e:
         return jsonify({'success': False, 'error': str(e)}), 500
 
+@app.route('/view_product/<product_id>')
+def view_product(product_id):
+    """View product details"""
+    if 'user_id' not in session:
+        return jsonify({'error': 'Not authenticated'}), 401
+    
+    if not session.get('permissions', {}).get('view_products', False):
+        return jsonify({'error': 'Permission denied'}), 403
+    
+    try:
+        # Get product from Firebase
+        product_ref = db.collection('products').document(product_id)
+        product_doc = product_ref.get()
+        
+        if not product_doc.exists:
+            return jsonify({'error': 'Product not found'}), 404
+        
+        product_data = product_doc.to_dict()
+        product_data['id'] = product_doc.id
+        
+        # Get category name
+        if product_data.get('category'):
+            category_ref = db.collection('categories').document(product_data['category'])
+            category_doc = category_ref.get()
+            if category_doc.exists:
+                product_data['category_name'] = category_doc.to_dict().get('name', 'Unknown')
+            else:
+                product_data['category_name'] = 'Unknown'
+        else:
+            product_data['category_name'] = 'Unknown'
+        
+        return jsonify({'success': True, 'product': product_data})
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+
+@app.route('/edit_product/<product_id>', methods=['GET', 'POST'])
+def edit_product(product_id):
+    """Edit product details"""
+    if 'user_id' not in session:
+        return redirect(url_for('login'))
+    
+    if not session.get('permissions', {}).get('edit_products', False):
+        flash('You do not have permission to edit products', 'error')
+        return redirect(url_for('products'))
+    
+    try:
+        # Get product from Firebase
+        product_ref = db.collection('products').document(product_id)
+        product_doc = product_ref.get()
+        
+        if not product_doc.exists:
+            flash('Product not found', 'error')
+            return redirect(url_for('products'))
+        
+        product_data = product_doc.to_dict()
+        product_data['id'] = product_doc.id
+        
+        if request.method == 'POST':
+            # Update product data
+            name = request.form['name']
+            category = request.form['category']
+            selling_price = float(request.form['selling_price'])
+            description = request.form.get('description', '')
+            
+            # Handle image upload
+            image_url = product_data.get('image_url', '')
+            if 'image' in request.files:
+                file = request.files['image']
+                if file and allowed_file(file.filename):
+                    filename = secure_filename(f"{product_id}_{file.filename}")
+                    filepath = os.path.join(app.config['UPLOAD_FOLDER'], filename)
+                    file.save(filepath)
+                    
+                    # Upload to Firebase Storage
+                    blob = bucket.blob(f"products/{filename}")
+                    blob.upload_from_filename(filepath)
+                    blob.make_public()
+                    image_url = blob.public_url
+                    
+                    # Remove local file
+                    os.remove(filepath)
+            
+            # Update product document
+            update_data = {
+                'name': name,
+                'category': category,
+                'selling_price': selling_price,
+                'description': description,
+                'image_url': image_url,
+                'updated_at': datetime.now(),
+                'updated_by': session['user_id']
+            }
+            
+            product_ref.update(update_data)
+            
+            # Log activity
+            activity_data = {
+                'action': 'Product Updated',
+                'details': f"Updated product: {name} (ID: {product_id})",
+                'user_id': session['user_id'],
+                'username': session['username'],
+                'timestamp': datetime.now()
+            }
+            db.collection('activities').add(activity_data)
+            
+            flash('Product updated successfully!', 'success')
+            return redirect(url_for('products'))
+        
+        # Get categories for the form
+        categories_ref = db.collection('categories')
+        categories = list(categories_ref.stream())
+        
+        return render_template('edit_product.html', product=product_data, categories=categories)
+        
+    except Exception as e:
+        flash(f'Error: {str(e)}', 'error')
+        return redirect(url_for('products'))
+
 @app.route('/add_product', methods=['GET', 'POST'])
 def add_product():
     if 'user_id' not in session:

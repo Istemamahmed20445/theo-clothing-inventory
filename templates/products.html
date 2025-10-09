@@ -43,7 +43,6 @@
                     <tr>
                         <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Product</th>
                         <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Category</th>
-                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Color</th>
                         <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Selling Price</th>
                         <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Actions</th>
                     </tr>
@@ -67,7 +66,6 @@
                             </div>
                         </td>
                         <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">{{ product.to_dict().get('category_name', 'Unknown') }}</td>
-                        <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">{{ product.to_dict().get('color', 'N/A') }}</td>
                         <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">৳{{ "%.2f"|format(product.to_dict().get('selling_price', 0)) }}</td>
                         <td class="px-6 py-4 whitespace-nowrap text-sm font-medium">
                             <div class="flex space-x-2">
@@ -141,14 +139,66 @@ function exportToExcel() {
 }
 
 function viewProduct(productId) {
-    // This would show product details in modal
+    // Show modal and load product details
     document.getElementById('productModal').classList.remove('hidden');
     document.getElementById('productDetails').innerHTML = '<p>Loading product details...</p>';
+    
+    // Fetch product details from backend
+    fetch(`/view_product/${productId}`)
+        .then(response => response.json())
+        .then(data => {
+            if (data.success) {
+                const product = data.product;
+                const detailsHtml = `
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                        <div>
+                            ${product.image_url ? 
+                                `<img src="${product.image_url}" alt="${product.name}" class="w-full h-64 object-cover rounded-lg">` :
+                                `<div class="w-full h-64 bg-gray-300 rounded-lg flex items-center justify-center">
+                                    <i class="fas fa-image text-gray-500 text-4xl"></i>
+                                </div>`
+                            }
+                        </div>
+                        <div class="space-y-4">
+                            <div>
+                                <h4 class="text-lg font-semibold text-gray-900">${product.name}</h4>
+                                <p class="text-sm text-gray-600">ID: ${product.product_id}</p>
+                            </div>
+                            <div>
+                                <label class="text-sm font-medium text-gray-700">Category:</label>
+                                <p class="text-sm text-gray-900">${product.category_name || 'Unknown'}</p>
+                            </div>
+                            <div>
+                                <label class="text-sm font-medium text-gray-700">Selling Price:</label>
+                                <p class="text-lg font-semibold text-green-600">৳${parseFloat(product.selling_price || 0).toFixed(2)}</p>
+                            </div>
+                            ${product.description ? `
+                            <div>
+                                <label class="text-sm font-medium text-gray-700">Description:</label>
+                                <p class="text-sm text-gray-900">${product.description}</p>
+                            </div>
+                            ` : ''}
+                            <div>
+                                <label class="text-sm font-medium text-gray-700">Created:</label>
+                                <p class="text-sm text-gray-900">${new Date(product.created_at?.toDate?.() || product.created_at).toLocaleDateString()}</p>
+                            </div>
+                        </div>
+                    </div>
+                `;
+                document.getElementById('productDetails').innerHTML = detailsHtml;
+            } else {
+                document.getElementById('productDetails').innerHTML = `<p class="text-red-600">Error: ${data.error || 'Failed to load product details'}</p>`;
+            }
+        })
+        .catch(error => {
+            console.error('Error:', error);
+            document.getElementById('productDetails').innerHTML = '<p class="text-red-600">Error loading product details</p>';
+        });
 }
 
 function editProduct(productId) {
-    // This would open edit form
-    alert('Edit functionality will be implemented');
+    // Redirect to edit product page
+    window.location.href = `/edit_product/${productId}`;
 }
 
 function deleteProduct(productId) {
