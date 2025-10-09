@@ -2757,6 +2757,78 @@ def reports():
                          top_products=top_products,
                          today=today)
 
+@app.route('/api/report_data')
+def api_report_data():
+    """API endpoint to get report data for a specific date"""
+    try:
+        date_str = request.args.get('date')
+        if not date_str:
+            return jsonify({'success': False, 'error': 'Date parameter is required'}), 400
+        
+        # Parse the date
+        try:
+            selected_date = datetime.strptime(date_str, '%Y-%m-%d').date()
+        except ValueError:
+            return jsonify({'success': False, 'error': 'Invalid date format'}), 400
+        
+        # Get sales data for the selected date
+        sales_ref = db.collection('sales')
+        selected_date_sales = []
+        total_revenue = 0
+        total_orders = 0
+        product_stats = {}
+        
+        for doc in sales_ref.stream():
+            sale_data = doc.to_dict()
+            
+            # Extract date from order_id
+            order_id = sale_data.get('order_id', '')
+            sale_date = None
+            
+            if order_id.startswith('ORDER') and len(order_id) >= 13:
+                try:
+                    date_str_from_id = order_id[5:13]  # Extract "20251009" from "ORDER20251009150400"
+                    sale_date = datetime.strptime(date_str_from_id, '%Y%m%d').date()
+                except ValueError:
+                    pass
+            
+            # If date matches selected date, include in report
+            if sale_date == selected_date:
+                # Check if item is not returned
+                item_status = sale_data.get('item_status', 'sold')
+                if item_status != 'returned':
+                    selected_date_sales.append(sale_data)
+                    total_revenue += sale_data.get('total_price', 0)
+                    total_orders += 1
+                    
+                    # Track product stats
+                    product_name = sale_data.get('product_name', '')
+                    if product_name:
+                        if product_name not in product_stats:
+                            product_stats[product_name] = {'quantity': 0, 'revenue': 0}
+                        product_stats[product_name]['quantity'] += sale_data.get('quantity', 0)
+                        product_stats[product_name]['revenue'] += sale_data.get('total_price', 0)
+        
+        # Sort products by quantity sold
+        top_products = []
+        for product_name, stats in sorted(product_stats.items(), key=lambda x: x[1]['quantity'], reverse=True)[:5]:
+            top_products.append({
+                'name': product_name,
+                'quantity': stats['quantity'],
+                'revenue': stats['revenue']
+            })
+        
+        return jsonify({
+            'success': True,
+            'total_orders': total_orders,
+            'total_revenue': total_revenue,
+            'top_products': top_products,
+            'selected_date': date_str
+        })
+        
+    except Exception as e:
+        return jsonify({'success': False, 'error': str(e)}), 500
+
 @app.route('/sales_orders')
 def sales_orders():
     if 'user_id' not in session:
