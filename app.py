@@ -1596,13 +1596,14 @@ def print_receipt(order_id):
         
         items_table = Table(items_data, colWidths=[1.8*inch, 0.8*inch, 0.3*inch, 0.5*inch, 0.6*inch])
         items_table.setStyle(TableStyle([
-            ('ALIGN', (0, 0), (-1, -1), 'CENTER'),
+            ('ALIGN', (0, 0), (-1, 0), 'CENTER'),  # Header row centered
+            ('ALIGN', (0, 1), (0, -1), 'LEFT'),     # Product names left-aligned
+            ('ALIGN', (1, 1), (-1, -1), 'CENTER'),  # Other columns centered
             ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
             ('FONTSIZE', (0, 0), (-1, -1), 7),
             ('BOTTOMPADDING', (0, 0), (-1, 0), 3),
             ('TOPPADDING', (0, 0), (-1, 0), 3),
             ('FONTSIZE', (0, 1), (0, -1), 6),
-            ('ALIGN', (0, 1), (0, -1), 'LEFT'),  # Product names left-aligned
             ('FONTNAME', (0, 1), (0, -1), 'Helvetica'),
             ('FONTNAME', (1, 1), (-1, -1), 'Helvetica'),
             ('LINEBELOW', (0, -1), (-1, -1), 1, rl_colors.HexColor('#000000')),
