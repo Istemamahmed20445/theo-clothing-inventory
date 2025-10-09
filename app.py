@@ -1021,6 +1021,8 @@ def create_cart_sale():
     order_note = data.get('order_note', '').strip()
     delivery_option = data.get('delivery_option', 'no_delivery')
     delivery_charge = float(data.get('delivery_charge', 0))
+    advance_payment = float(data.get('advance_payment', 0))
+    remaining_amount = float(data.get('remaining_amount', 0))
     items = data.get('items', [])
     subtotal = data.get('subtotal', 0)
     order_total = data.get('order_total', 0)
@@ -1065,6 +1067,8 @@ def create_cart_sale():
                 'order_note': order_note,
                 'delivery_option': delivery_option,
                 'delivery_charge': delivery_charge,
+                'advance_payment': advance_payment,
+                'remaining_amount': remaining_amount,
                 'subtotal': float(subtotal),
                 'product_id': item.get('product_id'),
                 'product_name': item.get('product_name'),
@@ -1095,9 +1099,10 @@ def create_cart_sale():
         # Log activity
         delivery_text = f" (Delivery: {delivery_option.replace('_', ' ').title()})" if delivery_charge > 0 else " (Pickup)"
         note_text = f" [Note: {order_note[:50]}...]" if order_note and len(order_note) > 50 else f" [Note: {order_note}]" if order_note else ""
+        advance_text = f", Advance: ৳{advance_payment:.2f}, Remaining: ৳{remaining_amount:.2f}" if advance_payment > 0 else ""
         activity_data = {
             'action': 'Multi-Item Sale Created',
-            'details': f"Order {order_id}: {len(items)} items for {customer_name} - Subtotal: ৳{subtotal:.2f}, Delivery: ৳{delivery_charge:.2f}, Total: ৳{order_total:.2f}{delivery_text}{note_text}",
+            'details': f"Order {order_id}: {len(items)} items for {customer_name} - Subtotal: ৳{subtotal:.2f}, Delivery: ৳{delivery_charge:.2f}, Total: ৳{order_total:.2f}{advance_text}{delivery_text}{note_text}",
             'user_id': session['user_id'],
             'username': session['username'],
             'timestamp': datetime.now()
@@ -1210,6 +1215,8 @@ def sales_orders():
                 'order_note': sale_data.get('order_note', ''),
                 'delivery_option': sale_data.get('delivery_option', 'no_delivery'),
                 'delivery_charge': sale_data.get('delivery_charge', 0),
+                'advance_payment': sale_data.get('advance_payment', 0),
+                'remaining_amount': sale_data.get('remaining_amount', 0),
                 'subtotal': sale_data.get('subtotal', 0),
                 'sale_date': sale_data.get('sale_date'),
                 'created_by': sale_data.get('created_by', ''),

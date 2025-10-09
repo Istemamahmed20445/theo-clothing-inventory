@@ -58,31 +58,54 @@
         </form>
     </div>
 
-    <!-- Delivery Charge -->
-    <div class="bg-white rounded-lg shadow p-6">
-        <h2 class="text-lg font-semibold text-gray-900 mb-4">Delivery Information</h2>
-        
-        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div>
-                <label for="deliveryOption" class="block text-sm font-medium text-gray-700 mb-2">Delivery Option *</label>
-                <select id="deliveryOption" name="delivery_option" required 
-                        class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary"
-                        onchange="updateDeliveryCharge()">
-                    <option value="">Select Delivery Option</option>
-                    <option value="inside_dhaka" data-charge="80">Inside Dhaka - ৳80</option>
-                    <option value="outside_dhaka" data-charge="130">Outside Dhaka - ৳130</option>
-                    <option value="no_delivery" data-charge="0">No Delivery (Pickup)</option>
-                </select>
-            </div>
-            
-            <div>
-                <label for="deliveryCharge" class="block text-sm font-medium text-gray-700 mb-2">Delivery Charge (BDT)</label>
-                <input type="number" id="deliveryCharge" name="delivery_charge" step="0.01" min="0" 
-                       class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary"
-                       placeholder="0.00" value="0" readonly>
-            </div>
-        </div>
-    </div>
+                <!-- Delivery Charge -->
+                <div class="bg-white rounded-lg shadow p-6">
+                    <h2 class="text-lg font-semibold text-gray-900 mb-4">Delivery Information</h2>
+                    
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div>
+                            <label for="deliveryOption" class="block text-sm font-medium text-gray-700 mb-2">Delivery Option *</label>
+                            <select id="deliveryOption" name="delivery_option" required 
+                                    class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary"
+                                    onchange="updateDeliveryCharge()">
+                                <option value="">Select Delivery Option</option>
+                                <option value="inside_dhaka" data-charge="80">Inside Dhaka - ৳80</option>
+                                <option value="outside_dhaka" data-charge="130">Outside Dhaka - ৳130</option>
+                                <option value="no_delivery" data-charge="0">No Delivery (Pickup)</option>
+                            </select>
+                        </div>
+                        
+                        <div>
+                            <label for="deliveryCharge" class="block text-sm font-medium text-gray-700 mb-2">Delivery Charge (BDT)</label>
+                            <input type="number" id="deliveryCharge" name="delivery_charge" step="0.01" min="0" 
+                                   class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary"
+                                   placeholder="0.00" value="0" readonly>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Advance Payment -->
+                <div class="bg-white rounded-lg shadow p-6">
+                    <h2 class="text-lg font-semibold text-gray-900 mb-4">Advance Payment (Optional)</h2>
+                    
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div>
+                            <label for="advancePayment" class="block text-sm font-medium text-gray-700 mb-2">Advance Payment (BDT)</label>
+                            <input type="number" id="advancePayment" name="advance_payment" step="0.01" min="0" 
+                                   class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary"
+                                   placeholder="0.00" value="0" onchange="updateAdvancePayment()">
+                            <p class="text-xs text-gray-500 mt-1">Enter advance payment amount if any</p>
+                        </div>
+                        
+                        <div>
+                            <label for="remainingAmount" class="block text-sm font-medium text-gray-700 mb-2">Remaining Amount (BDT)</label>
+                            <input type="number" id="remainingAmount" name="remaining_amount" step="0.01" min="0" 
+                                   class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary bg-gray-50"
+                                   placeholder="0.00" value="0" readonly>
+                            <p class="text-xs text-gray-500 mt-1">Automatically calculated</p>
+                        </div>
+                    </div>
+                </div>
 
     <!-- Customer History Preview -->
     <div id="customerHistory" class="bg-blue-50 border border-blue-200 rounded-lg p-4 hidden">
@@ -266,6 +289,24 @@ function updateDeliveryCharge() {
     }
 }
 
+function updateAdvancePayment() {
+    const advancePayment = parseFloat(document.getElementById('advancePayment').value) || 0;
+    const remainingAmountInput = document.getElementById('remainingAmount');
+    
+    // Calculate remaining amount
+    const subtotal = cart.reduce((sum, item) => sum + (item.quantity * item.unitPrice), 0);
+    const deliveryCharge = parseFloat(document.getElementById('deliveryCharge').value) || 0;
+    const grandTotal = subtotal + deliveryCharge;
+    const remainingAmount = Math.max(0, grandTotal - advancePayment);
+    
+    remainingAmountInput.value = remainingAmount.toFixed(2);
+    
+    // Update cart display if cart is not empty
+    if (cart.length > 0) {
+        updateCartDisplay();
+    }
+}
+
 function addToCart() {
     const productSelect = document.getElementById('productSelect');
     const selectedOption = productSelect.options[productSelect.selectedIndex];
@@ -375,12 +416,18 @@ function updateCartDisplay() {
     
     cartItemsDiv.innerHTML = cartHtml;
     
-    // Display totals with delivery charge breakdown
+    // Get advance payment amount
+    const advancePayment = parseFloat(document.getElementById('advancePayment').value) || 0;
+    const remainingAmount = Math.max(0, grandTotal - advancePayment);
+    
+    // Display totals with delivery charge and advance payment breakdown
     cartTotalSpan.innerHTML = `
         <div class="text-right">
             <div class="text-sm text-gray-600">Subtotal: ৳${totalAmount.toFixed(2)}</div>
             ${deliveryCharge > 0 ? `<div class="text-sm text-gray-600">Delivery: ৳${deliveryCharge.toFixed(2)}</div>` : ''}
-            <div class="text-lg font-bold text-green-600">Total: ৳${grandTotal.toFixed(2)}</div>
+            <div class="text-sm font-medium text-gray-900">Grand Total: ৳${grandTotal.toFixed(2)}</div>
+            ${advancePayment > 0 ? `<div class="text-sm text-blue-600">Advance Payment: ৳${advancePayment.toFixed(2)}</div>` : ''}
+            <div class="text-lg font-bold text-green-600">Remaining: ৳${remainingAmount.toFixed(2)}</div>
         </div>
     `;
     
@@ -425,6 +472,8 @@ function checkout() {
     const orderNote = document.getElementById('orderNote').value.trim();
     const deliveryOption = document.getElementById('deliveryOption').value;
     const deliveryCharge = parseFloat(document.getElementById('deliveryCharge').value) || 0;
+    const advancePayment = parseFloat(document.getElementById('advancePayment').value) || 0;
+    const remainingAmount = parseFloat(document.getElementById('remainingAmount').value) || 0;
     
     if (!customerName || !customerPhone) {
         alert('Please fill in customer name and phone number');
@@ -448,6 +497,8 @@ function checkout() {
         order_note: orderNote,
         delivery_option: deliveryOption,
         delivery_charge: deliveryCharge,
+        advance_payment: advancePayment,
+        remaining_amount: remainingAmount,
         items: cart,
         subtotal: subtotal,
         order_total: grandTotal
@@ -471,6 +522,8 @@ function checkout() {
             updateCartDisplay();
             document.getElementById('customerForm').reset();
             document.getElementById('orderNote').value = '';
+            document.getElementById('advancePayment').value = '0';
+            document.getElementById('remainingAmount').value = '0';
             document.getElementById('customerHistory').classList.add('hidden');
             
             // Show order details
