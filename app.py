@@ -1498,8 +1498,8 @@ def print_receipt(order_id):
         )
         
     except Exception as e:
-        flash(f'Error generating receipt: {str(e)}', 'error')
-        return redirect(url_for('sales_orders'))
+        print(f"PDF Generation Error: {str(e)}")  # Debug logging
+        return jsonify({'error': f'Error generating receipt: {str(e)}'}), 500
 
 @app.route('/edit_order/<order_id>')
 def edit_order(order_id):

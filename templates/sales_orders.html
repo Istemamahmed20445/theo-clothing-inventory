@@ -799,8 +799,36 @@ function downloadReceiptPDF(orderId) {
     // Close preview modal
     document.getElementById('receiptPreviewModal').classList.add('hidden');
     
-    // Open PDF in new tab
-    window.open(`/print_receipt/${orderId}`, '_blank');
+    // Show loading message
+    const loadingDiv = document.createElement('div');
+    loadingDiv.innerHTML = `
+        <div class="fixed inset-0 bg-gray-600 bg-opacity-50 z-50 flex items-center justify-center">
+            <div class="bg-white p-6 rounded-lg shadow-lg text-center">
+                <i class="fas fa-spinner fa-spin text-2xl text-blue-600 mb-2"></i>
+                <p>Generating PDF...</p>
+            </div>
+        </div>
+    `;
+    document.body.appendChild(loadingDiv);
+    
+    // Use window.open with credentials
+    const pdfWindow = window.open(`/print_receipt/${orderId}`, '_blank');
+    
+    // Check if window opened successfully
+    if (pdfWindow) {
+        // Remove loading message after a delay
+        setTimeout(() => {
+            if (document.body.contains(loadingDiv)) {
+                document.body.removeChild(loadingDiv);
+            }
+        }, 2000);
+    } else {
+        // If popup was blocked, show error
+        if (document.body.contains(loadingDiv)) {
+            document.body.removeChild(loadingDiv);
+        }
+        alert('Please allow popups for this site to download the PDF, or try clicking the link manually.');
+    }
 }
 
 // Auto-expand first order for better UX
