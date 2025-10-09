@@ -1,4 +1,4 @@
-from flask import Flask, render_template, request, jsonify, session, redirect, url_for, flash, send_file
+from flask import Flask, render_template, request, jsonify, session, redirect, url_for, flash, send_file, make_response
 import firebase_admin
 from firebase_admin import credentials, firestore, storage
 from google.cloud.firestore_v1 import FieldFilter
@@ -8,6 +8,8 @@ import pandas as pd
 import matplotlib.pyplot as plt
 import matplotlib
 matplotlib.use('Agg')  # Use non-interactive backend
+from openpyxl import Workbook
+from openpyxl.styles import Font, PatternFill, Alignment
 import qrcode
 import barcode
 from barcode.writer import ImageWriter
@@ -26,6 +28,16 @@ from reportlab.lib.enums import TA_CENTER, TA_LEFT, TA_RIGHT
 
 app = Flask(__name__)
 app.secret_key = 'theo_clothing_secret_key_2024'
+
+# Login required decorator
+def login_required(f):
+    from functools import wraps
+    @wraps(f)
+    def decorated_function(*args, **kwargs):
+        if 'user_id' not in session:
+            return redirect(url_for('login'))
+        return f(*args, **kwargs)
+    return decorated_function
 
 # Firebase configuration
 db = None
@@ -1143,49 +1155,826 @@ def customer_history(search_term):
     if 'user_id' not in session:
         return jsonify({'error': 'Not authenticated'}), 401
     
-    # Get customer info - try phone first, then name
-    customers_ref = db.collection('customers')
-    customer = None
-    customer_phone = None
+    # Search for customer in sales records directly
+    sales_ref = db.collection('sales')
     
-    # Try to find by phone
-    phone_query = customers_ref.where('phone', '==', search_term).get()
-    if phone_query:
-        customer = phone_query[0]
-        customer_phone = search_term
-    else:
-        # Try to find by name
-        name_query = customers_ref.where('name', '==', search_term).get()
-        if name_query:
-            customer = name_query[0]
-            customer_phone = customer.to_dict().get('phone')
+    # Try to find by phone number first
+    phone_query = sales_ref.where('customer_phone', '==', search_term).limit(1).stream()
+    customer_data = None
     
-    if not customer:
+    for sale in phone_query:
+        sale_data = sale.to_dict()
+        customer_data = {
+            'name': sale_data.get('customer_name', ''),
+            'phone': sale_data.get('customer_phone', ''),
+            'address': sale_data.get('customer_address', '')
+        }
+        break
+    
+    # If not found by phone, try by name
+    if not customer_data:
+        name_query = sales_ref.where('customer_name', '==', search_term).limit(1).stream()
+        for sale in name_query:
+            sale_data = sale.to_dict()
+            customer_data = {
+                'name': sale_data.get('customer_name', ''),
+                'phone': sale_data.get('customer_phone', ''),
+                'address': sale_data.get('customer_address', '')
+            }
+            break
+    
+    if not customer_data:
         return jsonify({'error': 'Customer not found'}), 404
     
-    customer_data = customer.to_dict()
+    # Get customer's sales history using both phone and name
+    customer_phone = customer_data['phone']
+    customer_name = customer_data['name']
     
-    # Get customer's sales history using the phone number
+    # Query sales by phone number (primary) or name (fallback)
     if customer_phone:
-        sales_ref = db.collection('sales')
         sales_history = sales_ref.where('customer_phone', '==', customer_phone).order_by('sale_date', direction=firestore.Query.DESCENDING).limit(10).stream()
+    else:
+        sales_history = sales_ref.where('customer_name', '==', customer_name).order_by('sale_date', direction=firestore.Query.DESCENDING).limit(10).stream()
         
         history = []
         for sale in sales_history:
             sale_data = sale.to_dict()
             sale_data['id'] = sale.id
             sale_data['sale_date'] = sale_data['sale_date'].strftime('%Y-%m-%d %H:%M') if sale_data.get('sale_date') else 'N/A'
-            history.append(sale_data)
+        
+        # Add item_status information if available
+        sale_data['item_status'] = sale_data.get('item_status', 'sold')
+        
+        history.append(sale_data)
         
         return jsonify({
             'customer': customer_data,
             'history': history
         })
-    else:
+
+# Customer Management Routes
+@app.route('/customers')
+def customers():
+    if 'user_id' not in session:
+        return redirect(url_for('login'))
+    
+    customers_ref = db.collection('customers')
+    customers_docs = customers_ref.order_by('name').get()
+    
+    # Get all sales records to calculate order statistics
+    sales_ref = db.collection('sales')
+    sales_docs = sales_ref.get()
+    
+    # Create a dictionary to store sales data by customer phone
+    sales_by_customer = {}
+    for sale_doc in sales_docs:
+        sale_data = sale_doc.to_dict()
+        customer_phone = sale_data.get('customer_phone', '')
+        customer_name = sale_data.get('customer_name', '')
+        
+        if customer_phone:
+            if customer_phone not in sales_by_customer:
+                sales_by_customer[customer_phone] = {
+                    'total_orders': 0,
+                    'total_spent': 0,
+                    'last_order_date': None,
+                    'customer_name': customer_name
+                }
+            
+            sales_by_customer[customer_phone]['total_orders'] += 1
+            sales_by_customer[customer_phone]['total_spent'] += sale_data.get('order_total', 0)
+            
+            # Update last order date
+            sale_date = sale_data.get('sale_date')
+            if sale_date:
+                if not sales_by_customer[customer_phone]['last_order_date'] or sale_date > sales_by_customer[customer_phone]['last_order_date']:
+                    sales_by_customer[customer_phone]['last_order_date'] = sale_date
+    
+    customers_list = []
+    for doc in customers_docs:
+        customer_data = doc.to_dict()
+        customer_data['id'] = doc.id
+        
+        # Get sales statistics for this customer
+        customer_phone = customer_data.get('phone', '')
+        if customer_phone in sales_by_customer:
+            sales_stats = sales_by_customer[customer_phone]
+            customer_data['total_orders'] = sales_stats['total_orders']
+            customer_data['total_spent'] = sales_stats['total_spent']
+            customer_data['last_order_date'] = sales_stats['last_order_date']
+        else:
+            customer_data['total_orders'] = 0
+            customer_data['total_spent'] = 0
+            customer_data['last_order_date'] = None
+        
+        customers_list.append(customer_data)
+    
+    print(f"DEBUG: Found {len(customers_list)} customers")
+    for customer in customers_list:
+        print(f"DEBUG: Customer - ID: {customer.get('id')}, Name: {customer.get('name')}, Phone: {customer.get('phone')}, Orders: {customer.get('total_orders')}, Spent: {customer.get('total_spent')}")
+    
+    return render_template('customers.html', customers=customers_list)
+
+@app.route('/add_customer', methods=['GET', 'POST'])
+def add_customer():
+    if 'user_id' not in session:
+        return redirect(url_for('login'))
+    
+    if request.method == 'POST':
+        data = request.get_json()
+        
+        # Check if customer with same phone already exists
+        customers_ref = db.collection('customers')
+        existing_customer = customers_ref.where('phone', '==', data['phone']).get()
+        
+        if existing_customer:
+            return jsonify({'success': False, 'error': 'Customer with this phone number already exists'})
+        
+        # Create customer document
+        customer_data = {
+            'name': data['name'],
+            'phone': data['phone'],
+            'address': data.get('address', ''),
+            'email': data.get('email', ''),
+            'created_at': datetime.now(),
+            'total_orders': 0,
+            'total_spent': 0,
+            'last_order_date': None
+        }
+        
+        # Add to customers collection
+        doc_ref = customers_ref.add(customer_data)
+        
+        return jsonify({'success': True, 'customer_id': doc_ref[1].id})
+    
+    return render_template('add_customer.html')
+
+@app.route('/edit_customer/<customer_id>', methods=['GET', 'POST'])
+def edit_customer(customer_id):
+    if 'user_id' not in session:
+        return redirect(url_for('login'))
+    
+    customer_ref = db.collection('customers').document(customer_id)
+    customer_doc = customer_ref.get()
+    
+    if not customer_doc.exists:
+        return redirect(url_for('customers'))
+    
+    customer_data = customer_doc.to_dict()
+    customer_data['id'] = customer_id
+    
+    if request.method == 'POST':
+        data = request.get_json()
+        
+        # Check if phone number is being changed and if it conflicts
+        if data['phone'] != customer_data['phone']:
+            customers_ref = db.collection('customers')
+            existing_customer = customers_ref.where('phone', '==', data['phone']).get()
+            
+            if existing_customer:
+                return jsonify({'success': False, 'error': 'Customer with this phone number already exists'})
+        
+        # Update customer data
+        update_data = {
+            'name': data['name'],
+            'phone': data['phone'],
+            'address': data.get('address', ''),
+            'email': data.get('email', ''),
+            'updated_at': datetime.now()
+        }
+        
+        customer_ref.update(update_data)
+        
+        return jsonify({'success': True})
+    
+    return render_template('edit_customer.html', customer=customer_data)
+
+@app.route('/delete_customer/<customer_id>', methods=['POST'])
+def delete_customer(customer_id):
+    if 'user_id' not in session:
+        return jsonify({'success': False, 'error': 'Not authenticated'})
+    
+    customer_ref = db.collection('customers').document(customer_id)
+    customer_doc = customer_ref.get()
+    
+    if not customer_doc.exists:
+        return jsonify({'success': False, 'error': 'Customer not found'})
+    
+    customer_data = customer_doc.to_dict()
+    
+    # Check if customer has any sales
+    sales_ref = db.collection('sales')
+    sales_query = sales_ref.where('customer_phone', '==', customer_data['phone']).get()
+    
+    if sales_query:
+        return jsonify({'success': False, 'error': 'Cannot delete customer with existing sales records'})
+    
+    # Delete customer
+    customer_ref.delete()
+    
+    return jsonify({'success': True})
+
+@app.route('/api/customers')
+def api_customers():
+    if 'user_id' not in session:
+        return jsonify({'error': 'Not authenticated'}), 401
+    
+    customers_ref = db.collection('customers')
+    customers_docs = customers_ref.order_by('name').get()
+    
+    customers_list = []
+    for doc in customers_docs:
+        customer_data = doc.to_dict()
+        customer_data['id'] = doc.id
+        customers_list.append(customer_data)
+    
+    return jsonify(customers_list)
+
+
+@app.route('/api/customer_analytics')
+def customer_analytics():
+    if 'user_id' not in session:
+        return jsonify({'error': 'Not authenticated'}), 401
+    
+    try:
+        # Get customer statistics
+        customers_ref = db.collection('customers')
+        customers_docs = customers_ref.get()
+        
+        total_customers = len(customers_docs)
+        
+        # Calculate analytics
+        total_orders = 0
+        total_revenue = 0
+        customers_with_orders = 0
+        top_customers = []
+        
+        for doc in customers_docs:
+            customer_data = doc.to_dict()
+            customer_orders = customer_data.get('total_orders', 0)
+            customer_spent = customer_data.get('total_spent', 0)
+            
+            if customer_orders > 0:
+                customers_with_orders += 1
+                total_orders += customer_orders
+                total_revenue += customer_spent
+                
+                top_customers.append({
+                    'name': customer_data.get('name', ''),
+                    'phone': customer_data.get('phone', ''),
+                    'orders': customer_orders,
+                    'spent': customer_spent
+                })
+        
+        # Sort top customers by total spent
+        top_customers.sort(key=lambda x: x['spent'], reverse=True)
+        top_customers = top_customers[:10]  # Top 10 customers
+        
+        # Calculate averages
+        avg_orders_per_customer = total_orders / customers_with_orders if customers_with_orders > 0 else 0
+        avg_spent_per_customer = total_revenue / customers_with_orders if customers_with_orders > 0 else 0
+        
+        analytics = {
+            'total_customers': total_customers,
+            'customers_with_orders': customers_with_orders,
+            'total_orders': total_orders,
+            'total_revenue': total_revenue,
+            'avg_orders_per_customer': round(avg_orders_per_customer, 2),
+            'avg_spent_per_customer': round(avg_spent_per_customer, 2),
+            'top_customers': top_customers
+        }
+        
+        return jsonify(analytics)
+        
+    except Exception as e:
+        print(f"Error getting customer analytics: {str(e)}")
+        return jsonify({'error': 'Failed to get analytics'}), 500
+
+# Sales-Integrated Customer Management API
+@app.route('/api/customer_lookup')
+def customer_lookup():
+    if 'user_id' not in session:
+        return jsonify({'error': 'Unauthorized'}), 401
+    
+    search_term = request.args.get('q', '').strip()
+    if not search_term:
+        return jsonify({'customers': []})
+    
+    try:
+        # Search in customers collection first
+        customers_ref = db.collection('customers')
+        customers_docs = customers_ref.get()
+        
+        matching_customers = []
+        for doc in customers_docs:
+            customer_data = doc.to_dict()
+            customer_data['id'] = doc.id
+            
+            # Check if search term matches name or phone
+            name_match = search_term.lower() in customer_data.get('name', '').lower()
+            phone_match = search_term in customer_data.get('phone', '')
+            
+            if name_match or phone_match:
+                matching_customers.append({
+                    'id': customer_data['id'],
+                    'name': customer_data.get('name', ''),
+                    'phone': customer_data.get('phone', ''),
+                    'address': customer_data.get('address', ''),
+                    'email': customer_data.get('email', ''),
+                    'total_orders': customer_data.get('total_orders', 0),
+                    'total_spent': customer_data.get('total_spent', 0),
+                    'last_order_date': customer_data.get('last_order_date', ''),
+                    'source': 'customers_db'
+                })
+        
+        # If no matches in customers DB, search in sales records
+        if not matching_customers:
+            sales_ref = db.collection('sales')
+            sales_docs = sales_ref.get()
+            
+            unique_customers = {}
+            for doc in sales_docs:
+                sale_data = doc.to_dict()
+                customer_name = sale_data.get('customer_name', '').strip()
+                customer_phone = sale_data.get('customer_phone', '').strip()
+                
+                if not customer_name and not customer_phone:
+                    continue
+                
+                # Check if search term matches
+                name_match = search_term.lower() in customer_name.lower()
+                phone_match = search_term in customer_phone
+                
+                if name_match or phone_match:
+                    # Use phone as unique identifier, fallback to name
+                    key = customer_phone if customer_phone else customer_name
+                    
+                    if key not in unique_customers:
+                        unique_customers[key] = {
+                            'name': customer_name,
+                            'phone': customer_phone,
+                            'address': sale_data.get('customer_address', ''),
+                            'total_orders': 0,
+                            'total_spent': 0,
+                            'last_order_date': '',
+                            'source': 'sales_records'
+                        }
+                    
+                    # Count orders and calculate totals
+                    unique_customers[key]['total_orders'] += 1
+                    unique_customers[key]['total_spent'] += sale_data.get('order_total', 0)
+                    
+                    # Track last order date
+                    sale_date = sale_data.get('sale_date', '')
+                    if sale_date and (not unique_customers[key]['last_order_date'] or sale_date > unique_customers[key]['last_order_date']):
+                        unique_customers[key]['last_order_date'] = sale_date
+            
+            # Convert to list
+            for key, customer in unique_customers.items():
+                matching_customers.append({
+                    'id': f"sales_{key}",
+                    'name': customer['name'],
+                    'phone': customer['phone'],
+                    'address': customer['address'],
+                    'email': '',
+                    'total_orders': customer['total_orders'],
+                    'total_spent': customer['total_spent'],
+                    'last_order_date': customer['last_order_date'],
+                    'source': customer['source']
+                })
+        
+        # Limit results to 10
+        matching_customers = matching_customers[:10]
+        
+        return jsonify({'customers': matching_customers})
+        
+    except Exception as e:
+        print(f"Error in customer lookup: {e}")
+        return jsonify({'error': 'Failed to search customers'}), 500
+
+@app.route('/api/customer_details/<customer_id>')
+def customer_details(customer_id):
+    if 'user_id' not in session:
+        return jsonify({'error': 'Unauthorized'}), 401
+    
+    try:
+        if customer_id.startswith('sales_'):
+            # Extract key from sales ID
+            key = customer_id.replace('sales_', '')
+            
+            # Get customer data from sales records
+            sales_ref = db.collection('sales')
+            sales_docs = sales_ref.get()
+            
+            customer_data = None
+            total_orders = 0
+            total_spent = 0
+            last_order_date = ''
+            
+            for doc in sales_docs:
+                sale_data = doc.to_dict()
+                customer_name = sale_data.get('customer_name', '').strip()
+                customer_phone = sale_data.get('customer_phone', '').strip()
+                
+                # Check if this matches our key
+                key_match = (key == customer_phone) or (key == customer_name)
+                
+                if key_match:
+                    if not customer_data:
+                        customer_data = {
+                            'name': customer_name,
+                            'phone': customer_phone,
+                            'address': sale_data.get('customer_address', ''),
+                            'email': ''
+                        }
+                    
+                    total_orders += 1
+                    total_spent += sale_data.get('order_total', 0)
+                    
+                    sale_date = sale_data.get('sale_date', '')
+                    if sale_date and (not last_order_date or sale_date > last_order_date):
+                        last_order_date = sale_date
+            
+            if customer_data:
+                customer_data.update({
+                    'total_orders': total_orders,
+                    'total_spent': total_spent,
+                    'last_order_date': last_order_date
+                })
+                
+                return jsonify({'customer': customer_data})
+            else:
+                return jsonify({'error': 'Customer not found'}), 404
+        else:
+            # Get from customers collection
+            customer_doc = db.collection('customers').document(customer_id).get()
+            
+            if customer_doc.exists:
+                customer_data = customer_doc.to_dict()
+                customer_data['id'] = customer_doc.id
+                return jsonify({'customer': customer_data})
+            else:
+                return jsonify({'error': 'Customer not found'}), 404
+                
+    except Exception as e:
+        print(f"Error fetching customer details: {e}")
+        return jsonify({'error': 'Failed to fetch customer details'}), 500
+
+# Enhanced Customer Dashboard APIs
+@app.route('/api/customer_orders/<customer_id>')
+def customer_orders(customer_id):
+    if 'user_id' not in session:
+        return jsonify({'error': 'Unauthorized'}), 401
+    
+    try:
+        # Get customer details first
+        customer_doc = db.collection('customers').document(customer_id).get()
+        if not customer_doc.exists:
+            return jsonify({'error': 'Customer not found'}), 404
+        
+        customer_data = customer_doc.to_dict()
+        customer_name = customer_data.get('name', '')
+        customer_phone = customer_data.get('phone', '')
+        
+        # Get all orders for this customer
+        sales_ref = db.collection('sales')
+        sales_docs = sales_ref.get()
+        
+        orders = []
+        for doc in sales_docs:
+            sale_data = doc.to_dict()
+            
+            # Match by name and phone
+            name_match = sale_data.get('customer_name', '').strip() == customer_name
+            phone_match = sale_data.get('customer_phone', '').strip() == customer_phone
+            
+            if name_match and phone_match:
+                order_info = {
+                    'order_id': sale_data.get('order_id', ''),
+                    'sale_date': sale_data.get('sale_date', ''),
+                    'order_total': sale_data.get('order_total', 0),
+                    'delivery_option': sale_data.get('delivery_option', ''),
+                    'order_status': sale_data.get('order_status', 'pending'),
+                    'order_note': sale_data.get('order_note', ''),
+                    'items': []
+                }
+                
+                # Get order items
+                order_items = sale_data.get('order_items', [])
+                for item in order_items:
+                    order_info['items'].append({
+                        'product_name': item.get('product_name', ''),
+                        'category': item.get('category', ''),
+                        'size': item.get('size', ''),
+                        'color': item.get('color', ''),
+                        'quantity': item.get('quantity', 0),
+                        'unit_price': item.get('unit_price', 0),
+                        'total_price': item.get('total_price', 0),
+                        'item_status': item.get('item_status', 'sold')
+                    })
+                
+                orders.append(order_info)
+        
+        # Sort orders by date (newest first)
+        orders.sort(key=lambda x: x['sale_date'], reverse=True)
+        
         return jsonify({
             'customer': customer_data,
-            'history': []
+            'orders': orders,
+            'total_orders': len(orders)
         })
+        
+    except Exception as e:
+        print(f"Error fetching customer orders: {e}")
+        return jsonify({'error': 'Failed to fetch customer orders'}), 500
+
+@app.route('/api/top_customers')
+def top_customers():
+    if 'user_id' not in session:
+        return jsonify({'error': 'Unauthorized'}), 401
+    
+    try:
+        # Get all customers
+        customers_ref = db.collection('customers')
+        customers_docs = customers_ref.get()
+        
+        customers_with_stats = []
+        
+        for doc in customers_docs:
+            customer_data = doc.to_dict()
+            customer_data['id'] = doc.id
+            
+            # Get order statistics from sales records
+            customer_name = customer_data.get('name', '')
+            customer_phone = customer_data.get('phone', '')
+            
+            sales_ref = db.collection('sales')
+            sales_docs = sales_ref.get()
+            
+            total_orders = 0
+            total_spent = 0
+            last_order_date = ''
+            
+            for sale_doc in sales_docs:
+                sale_data = sale_doc.to_dict()
+                
+                # Match by name and phone
+                name_match = sale_data.get('customer_name', '').strip() == customer_name
+                phone_match = sale_data.get('customer_phone', '').strip() == customer_phone
+                
+                if name_match and phone_match:
+                    total_orders += 1
+                    total_spent += sale_data.get('order_total', 0)
+                    
+                    sale_date = sale_data.get('sale_date', '')
+                    if sale_date and (not last_order_date or sale_date > last_order_date):
+                        last_order_date = sale_date
+            
+            # Only include customers with orders
+            if total_orders > 0:
+                customer_data.update({
+                    'total_orders': total_orders,
+                    'total_spent': total_spent,
+                    'last_order_date': last_order_date,
+                    'avg_order_value': total_spent / total_orders if total_orders > 0 else 0
+                })
+                customers_with_stats.append(customer_data)
+        
+        # Sort by total orders (descending)
+        customers_with_stats.sort(key=lambda x: x['total_orders'], reverse=True)
+        
+        # Return top 10 customers
+        top_customers = customers_with_stats[:10]
+        
+        return jsonify({
+            'top_customers': top_customers,
+            'total_customers_with_orders': len(customers_with_stats)
+        })
+        
+    except Exception as e:
+        print(f"Error fetching top customers: {e}")
+        return jsonify({'error': 'Failed to fetch top customers'}), 500
+
+@app.route('/export_customers_excel')
+def export_customers_excel():
+    if 'user_id' not in session:
+        return redirect(url_for('login'))
+    
+    try:
+        # Get all customers
+        customers_ref = db.collection('customers')
+        customers_docs = customers_ref.get()
+        
+        customers_data = []
+        
+        for doc in customers_docs:
+            customer_data = doc.to_dict()
+            customer_data['id'] = doc.id
+            
+            # Get order statistics from sales records
+            customer_name = customer_data.get('name', '')
+            customer_phone = customer_data.get('phone', '')
+            
+            sales_ref = db.collection('sales')
+            sales_docs = sales_ref.get()
+            
+            total_orders = 0
+            total_spent = 0
+            last_order_date = ''
+            
+            for sale_doc in sales_docs:
+                sale_data = sale_doc.to_dict()
+                
+                # Match by name and phone
+                name_match = sale_data.get('customer_name', '').strip() == customer_name
+                phone_match = sale_data.get('customer_phone', '').strip() == customer_phone
+                
+                if name_match and phone_match:
+                    total_orders += 1
+                    total_spent += sale_data.get('order_total', 0)
+                    
+                    sale_date = sale_data.get('sale_date', '')
+                    if sale_date and (not last_order_date or sale_date > last_order_date):
+                        last_order_date = sale_date
+            
+            # Prepare customer data for Excel
+            excel_row = {
+                'Customer ID': customer_data.get('id', ''),
+                'Name': customer_data.get('name', ''),
+                'Phone': customer_data.get('phone', ''),
+                'Email': customer_data.get('email', ''),
+                'Address': customer_data.get('address', ''),
+                'Total Orders': total_orders,
+                'Total Spent': total_spent,
+                'Average Order Value': total_spent / total_orders if total_orders > 0 else 0,
+                'Last Order Date': last_order_date,
+                'Customer Since': customer_data.get('created_at', ''),
+                'Status': 'Active' if total_orders > 0 else 'Inactive'
+            }
+            
+            customers_data.append(excel_row)
+        
+        # Sort by total orders (descending)
+        customers_data.sort(key=lambda x: x['Total Orders'], reverse=True)
+        
+        # Create Excel file
+        output = BytesIO()
+        workbook = Workbook()
+        worksheet = workbook.active
+        worksheet.title = "Customers Report"
+        
+        # Add headers
+        headers = list(customers_data[0].keys()) if customers_data else []
+        for col, header in enumerate(headers, 1):
+            cell = worksheet.cell(row=1, column=col, value=header)
+            cell.font = Font(bold=True)
+            cell.fill = PatternFill(start_color="366092", end_color="366092", fill_type="solid")
+            cell.font = Font(color="FFFFFF", bold=True)
+        
+        # Add data
+        for row, customer in enumerate(customers_data, 2):
+            for col, value in enumerate(customer.values(), 1):
+                worksheet.cell(row=row, column=col, value=value)
+        
+        # Auto-adjust column widths
+        for column in worksheet.columns:
+            max_length = 0
+            column_letter = column[0].column_letter
+            for cell in column:
+                try:
+                    if len(str(cell.value)) > max_length:
+                        max_length = len(str(cell.value))
+                except:
+                    pass
+            adjusted_width = min(max_length + 2, 50)
+            worksheet.column_dimensions[column_letter].width = adjusted_width
+        
+        # Add summary sheet
+        summary_sheet = workbook.create_sheet("Summary")
+        summary_data = [
+            ["Customer Analytics Summary", ""],
+            ["", ""],
+            ["Total Customers", len(customers_data)],
+            ["Active Customers", len([c for c in customers_data if c['Total Orders'] > 0])],
+            ["Inactive Customers", len([c for c in customers_data if c['Total Orders'] == 0])],
+            ["Total Revenue", sum(c['Total Spent'] for c in customers_data)],
+            ["Average Order Value", sum(c['Average Order Value'] for c in customers_data) / len(customers_data) if customers_data else 0],
+            ["", ""],
+            ["Top 5 Customers by Orders", ""],
+        ]
+        
+        # Add top 5 customers
+        top_5 = sorted(customers_data, key=lambda x: x['Total Orders'], reverse=True)[:5]
+        for i, customer in enumerate(top_5, 1):
+            summary_data.append([f"{i}. {customer['Name']}", f"{customer['Total Orders']} orders, ৳{customer['Total Spent']:.2f}"])
+        
+        for row, data in enumerate(summary_data, 1):
+            for col, value in enumerate(data, 1):
+                cell = summary_sheet.cell(row=row, column=col, value=value)
+                if row == 1:  # Title
+                    cell.font = Font(bold=True, size=14)
+                elif row <= 8:  # Summary stats
+                    cell.font = Font(bold=True)
+        
+        workbook.save(output)
+        output.seek(0)
+        
+        # Create response
+        response = make_response(output.getvalue())
+        response.headers['Content-Type'] = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+        response.headers['Content-Disposition'] = f'attachment; filename=customers_report_{datetime.now().strftime("%Y%m%d_%H%M%S")}.xlsx'
+        
+        return response
+        
+    except Exception as e:
+        print(f"Error exporting customers Excel: {e}")
+        return jsonify({'error': 'Failed to export customers data'}), 500
+
+@app.route('/migrate_customers', methods=['POST'])
+def migrate_customers():
+    if 'user_id' not in session:
+        return jsonify({'success': False, 'error': 'Not authenticated'})
+    
+    try:
+        # Get all sales records
+        sales_ref = db.collection('sales')
+        sales_docs = sales_ref.get()
+        
+        customers_ref = db.collection('customers')
+        migrated_count = 0
+        skipped_count = 0
+        
+        # Track processed phone numbers to avoid duplicates
+        processed_phones = set()
+        
+        for sale_doc in sales_docs:
+            sale_data = sale_doc.to_dict()
+            customer_phone = sale_data.get('customer_phone', '').strip()
+            customer_name = sale_data.get('customer_name', '').strip()
+            
+            if not customer_phone or not customer_name:
+                continue
+            
+            # Skip if already processed this phone number
+            if customer_phone in processed_phones:
+                continue
+            
+            # Check if customer already exists
+            existing_customer = customers_ref.where('phone', '==', customer_phone).get()
+            if existing_customer:
+                processed_phones.add(customer_phone)
+                skipped_count += 1
+                continue
+            
+            # Create customer record
+            customer_data = {
+                'name': customer_name,
+                'phone': customer_phone,
+                'address': sale_data.get('customer_address', ''),
+                'email': '',
+                'created_at': datetime.now(),
+                'total_orders': 0,
+                'total_spent': 0,
+                'last_order_date': None
+            }
+            
+            # Calculate customer statistics from sales
+            customer_sales = sales_ref.where('customer_phone', '==', customer_phone).get()
+            total_orders = len(customer_sales)
+            total_spent = 0
+            last_order_date = None
+            
+            for customer_sale in customer_sales:
+                sale_info = customer_sale.to_dict()
+                # Only count non-returned items
+                if sale_info.get('item_status', 'sold') != 'returned':
+                    total_spent += sale_info.get('total_price', 0)
+                
+                # Track last order date
+                sale_date = sale_info.get('sale_date')
+                if sale_date and (not last_order_date or sale_date > last_order_date):
+                    last_order_date = sale_date
+            
+            # Update customer data with calculated statistics
+            customer_data['total_orders'] = total_orders
+            customer_data['total_spent'] = total_spent
+            customer_data['last_order_date'] = last_order_date
+            
+            # Add customer to database
+            customers_ref.add(customer_data)
+            processed_phones.add(customer_phone)
+            migrated_count += 1
+        
+        return jsonify({
+            'success': True,
+            'migrated_count': migrated_count,
+            'skipped_count': skipped_count,
+            'message': f'Successfully migrated {migrated_count} customers. Skipped {skipped_count} existing customers.'
+        })
+        
+    except Exception as e:
+        print(f"Error migrating customers: {str(e)}")
+        return jsonify({'success': False, 'error': 'Failed to migrate customers'}), 500
 
 @app.route('/update_item_status', methods=['POST'])
 def update_item_status():
@@ -2855,7 +3644,7 @@ def sales_orders():
         end_date = datetime(start_date.year, start_date.month, start_date.day, 23, 59, 59)
         
         sales_query = sales_ref.where(filter=FieldFilter('sale_date', '>=', start_date)).where(filter=FieldFilter('sale_date', '<=', end_date)).order_by('sale_date', direction=firestore.Query.DESCENDING)
-        sales = list(sales_query.stream())
+    sales = list(sales_query.stream())
     
     # OPTIMIZATION: Pre-fetch all categories, sizes, and colors in batch
     categories_cache = {}
@@ -3100,7 +3889,9 @@ if __name__ == '__main__':
                 'delete_users': True,
                 'import_data': True,
                 'export_data': True,
-                'view_reports': True
+                'view_reports': True,
+                'view_sales_orders': True,
+                'create_sales': True
             },
             'created_at': datetime.now()
         }

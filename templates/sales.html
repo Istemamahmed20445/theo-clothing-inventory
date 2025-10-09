@@ -11,9 +11,9 @@
             <button onclick="clearCart()" class="bg-gray-600 text-white px-4 py-2 rounded-lg hover:bg-gray-700">
                 <i class="fas fa-trash mr-2"></i>Clear Cart
             </button>
-            <a href="{{ url_for('sales_orders') }}" class="bg-green-600 text-white px-4 py-2 rounded-lg hover:bg-green-700">
-                <i class="fas fa-receipt mr-2"></i>View Sales Orders
-            </a>
+        <a href="{{ url_for('sales_orders') }}" class="bg-green-600 text-white px-4 py-2 rounded-lg hover:bg-green-700">
+            <i class="fas fa-receipt mr-2"></i>View Sales Orders
+        </a>
         </div>
     </div>
 
@@ -22,6 +22,7 @@
         <h2 class="text-lg font-semibold text-gray-900 mb-4">Customer Information</h2>
         
         <form id="customerForm" class="space-y-4">
+            
             <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
                 <div>
                     <label for="customerName" class="block text-sm font-medium text-gray-700 mb-2">Customer Name *</label>
@@ -33,10 +34,17 @@
                 
                 <div>
                     <label for="customerPhone" class="block text-sm font-medium text-gray-700 mb-2">Phone Number *</label>
-                    <input type="tel" id="customerPhone" name="customer_phone" required 
-                           class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary"
-                           placeholder="Enter phone number"
-                           onblur="checkCustomerHistory()">
+                    <div class="relative">
+                        <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                            <span class="text-gray-500 text-sm">+88</span>
+                        </div>
+                        <input type="tel" id="customerPhone" name="customer_phone" required 
+                               class="w-full pl-10 pr-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary"
+                               placeholder="Enter phone number (without +88)"
+                               onblur="formatPhoneNumber(); checkCustomerHistory()"
+                               oninput="validatePhoneNumber()">
+                    </div>
+                    <p class="text-xs text-gray-500 mt-1">Phone number will be automatically formatted with +88 country code</p>
                 </div>
                 
                 <div>
@@ -57,6 +65,7 @@
             </div>
         </form>
     </div>
+
 
                 <!-- Delivery Charge -->
                 <div class="bg-white rounded-lg shadow p-6">
@@ -105,7 +114,7 @@
                             <p class="text-xs text-gray-500 mt-1">Automatically calculated</p>
                         </div>
                     </div>
-                </div>
+    </div>
 
     <!-- Customer History Preview -->
     <div id="customerHistory" class="bg-blue-50 border border-blue-200 rounded-lg p-4 hidden">
@@ -320,7 +329,8 @@ function addToCart() {
     }
     
     const customerName = document.getElementById('customerName').value.trim();
-    const customerPhone = document.getElementById('customerPhone').value.trim();
+    const phoneInput = document.getElementById('customerPhone');
+    const customerPhone = phoneInput.dataset.formattedPhone || phoneInput.value.trim();
     
     if (!customerName || !customerPhone) {
         alert('Please fill in customer name and phone number first');
@@ -475,7 +485,8 @@ function checkout() {
     }
     
     const customerName = document.getElementById('customerName').value.trim();
-    const customerPhone = document.getElementById('customerPhone').value.trim();
+    const phoneInput = document.getElementById('customerPhone');
+    const customerPhone = phoneInput.dataset.formattedPhone || phoneInput.value.trim();
     const customerAddress = document.getElementById('customerAddress').value.trim();
     const orderNote = document.getElementById('orderNote').value.trim();
     const deliveryOption = document.getElementById('deliveryOption').value;
@@ -597,14 +608,127 @@ function getColorName(colorId) {
     return 'Unknown';
 }
 
+// Customer auto-complete functionality
+let customers = [];
+
+function loadCustomers() {
+    fetch('/api/customers')
+        .then(response => response.json())
+        .then(data => {
+            customers = data;
+            populateCustomerSelect();
+        })
+        .catch(error => {
+            console.error('Error loading customers:', error);
+        });
+}
+
+function populateCustomerSelect() {
+    const select = document.getElementById('customerSelect');
+    select.innerHTML = '<option value="">Select existing customer or add new</option>';
+    
+    customers.forEach(customer => {
+        const option = document.createElement('option');
+        option.value = customer.id;
+        option.textContent = `${customer.name} - ${customer.phone}`;
+        option.dataset.customer = JSON.stringify(customer);
+        select.appendChild(option);
+    });
+}
+
+function loadCustomerData() {
+    const select = document.getElementById('customerSelect');
+    const selectedOption = select.options[select.selectedIndex];
+    
+    if (selectedOption.value) {
+        const customer = JSON.parse(selectedOption.dataset.customer);
+        document.getElementById('customerName').value = customer.name;
+        // Handle phone number display - show without +88 prefix
+        let displayPhone = customer.phone;
+        if (displayPhone.startsWith('+88')) {
+            displayPhone = displayPhone.substring(3);
+        }
+        document.getElementById('customerPhone').value = displayPhone;
+        document.getElementById('customerPhone').dataset.formattedPhone = customer.phone;
+        document.getElementById('customerAddress').value = customer.address || '';
+        
+        // Trigger customer history check
+        checkCustomerHistory();
+    } else {
+        // Clear fields when "add new" is selected
+        document.getElementById('customerName').value = '';
+        document.getElementById('customerPhone').value = '';
+        document.getElementById('customerPhone').dataset.formattedPhone = '';
+        document.getElementById('customerAddress').value = '';
+        document.getElementById('customerHistory').classList.add('hidden');
+    }
+}
+
 // Customer history functions (keeping existing functionality)
+// Phone number formatting functions
+function formatPhoneNumber() {
+    const phoneInput = document.getElementById('customerPhone');
+    let phone = phoneInput.value.trim();
+    
+    // Remove any existing +88 or +880 prefix
+    phone = phone.replace(/^\+88/, '').replace(/^\+880/, '');
+    
+    // Remove any non-digit characters except + at the beginning
+    phone = phone.replace(/[^\d]/g, '');
+    
+    // If it starts with 0, remove it
+    if (phone.startsWith('0')) {
+        phone = phone.substring(1);
+    }
+    
+    // Validate Bangladesh mobile number format (11 digits starting with 1)
+    if (phone.length === 11 && phone.startsWith('1')) {
+        // Store the formatted number with +88 prefix
+        phoneInput.dataset.formattedPhone = '+88' + phone;
+        phoneInput.value = phone; // Display without +88 in the input
+    } else if (phone.length > 0) {
+        // Invalid format, show error styling
+        phoneInput.classList.add('border-red-500');
+        phoneInput.dataset.formattedPhone = '';
+    } else {
+        phoneInput.classList.remove('border-red-500');
+        phoneInput.dataset.formattedPhone = '';
+    }
+}
+
+function validatePhoneNumber() {
+    const phoneInput = document.getElementById('customerPhone');
+    let phone = phoneInput.value.trim();
+    
+    // Remove any non-digit characters
+    phone = phone.replace(/[^\d]/g, '');
+    
+    // If it starts with 0, remove it
+    if (phone.startsWith('0')) {
+        phone = phone.substring(1);
+    }
+    
+    // Validate Bangladesh mobile number format
+    if (phone.length > 0 && phone.length !== 11) {
+        phoneInput.classList.add('border-red-500');
+    } else if (phone.length === 11 && !phone.startsWith('1')) {
+        phoneInput.classList.add('border-red-500');
+    } else {
+        phoneInput.classList.remove('border-red-500');
+    }
+}
+
 function checkCustomerHistory() {
     const name = document.getElementById('customerName').value.trim();
-    const phone = document.getElementById('customerPhone').value.trim();
+    const phoneInput = document.getElementById('customerPhone');
+    const phone = phoneInput.dataset.formattedPhone || phoneInput.value.trim();
+    
+    console.log('Checking customer history for:', { name, phone });
     
     const searchValue = phone || name;
     
     if (!searchValue) {
+        console.log('No search value, hiding history');
         document.getElementById('customerHistory').classList.add('hidden');
         return;
     }
@@ -615,12 +739,20 @@ function checkCustomerHistory() {
     
     customerHistoryTimeout = setTimeout(() => {
         const searchPhone = phone || name;
+        console.log('Fetching customer history for:', searchPhone);
+        
         fetch(`/customer_history/${encodeURIComponent(searchPhone)}`)
-            .then(response => response.json())
+            .then(response => {
+                console.log('Response status:', response.status);
+                return response.json();
+            })
             .then(data => {
+                console.log('Customer history data:', data);
                 if (data.error && phone && name) {
+                    console.log('Trying name search instead');
                     return fetch(`/customer_history/${encodeURIComponent(name)}`);
                 } else if (data.error) {
+                    console.log('Customer not found, hiding history');
                     document.getElementById('customerHistory').classList.add('hidden');
                     return;
                 } else {
@@ -634,24 +766,36 @@ function checkCustomerHistory() {
                 return null;
             })
             .then(data => {
+                console.log('Final data for display:', data);
                 if (data && !data.error) {
                     displayCustomerHistory(data);
                 } else {
+                    console.log('No data to display, hiding history');
                     document.getElementById('customerHistory').classList.add('hidden');
                 }
             })
             .catch(error => {
-                console.error('Error:', error);
+                console.error('Error fetching customer history:', error);
                 document.getElementById('customerHistory').classList.add('hidden');
             });
     }, 500);
 }
 
 function displayCustomerHistory(data) {
+    console.log('Displaying customer history:', data);
     const historyDiv = document.getElementById('customerHistory');
     const contentDiv = document.getElementById('historyContent');
     
+    console.log('History div:', historyDiv);
+    console.log('Content div:', contentDiv);
+    
     if (data.history && data.history.length > 0) {
+        console.log('Found history items:', data.history.length);
+        // Calculate summary statistics
+        const totalOrders = data.history.length;
+        const returnedItems = data.history.filter(order => order.item_status === 'returned').length;
+        const soldItems = totalOrders - returnedItems;
+        
         let historyHtml = `
             <div class="mb-3">
                 <p class="text-sm text-blue-800">
@@ -660,23 +804,42 @@ function displayCustomerHistory(data) {
                     <strong>Address:</strong> ${data.customer.address || 'N/A'}
                 </p>
             </div>
+            <div class="mb-3 p-2 bg-blue-100 rounded">
+                <div class="flex justify-between text-sm">
+                    <span class="text-blue-800"><strong>Total Orders:</strong> ${totalOrders}</span>
+                    <span class="text-green-700"><strong>Sold:</strong> ${soldItems}</span>
+                    <span class="text-red-700"><strong>Returned:</strong> ${returnedItems}</span>
+                </div>
+            </div>
             <div class="space-y-2">
                 <h4 class="font-medium text-blue-900">Recent Orders:</h4>
         `;
         
         data.history.forEach(order => {
+            // Determine status styling
+            const itemStatus = order.item_status || 'sold';
+            const isReturned = itemStatus === 'returned';
+            const statusClass = isReturned ? 'bg-red-100 border-red-300' : 'bg-white border-blue-200';
+            const statusText = isReturned ? 'RETURNED' : 'SOLD';
+            const statusColor = isReturned ? 'text-red-700' : 'text-green-700';
+            
             historyHtml += `
-                <div class="bg-white p-3 rounded border border-blue-200">
+                <div class="${statusClass} p-3 rounded border">
                     <div class="flex justify-between items-start">
-                        <div>
+                        <div class="flex-1">
+                            <div class="flex items-center justify-between mb-1">
                             <p class="font-medium text-gray-900">${order.product_name}</p>
+                                <span class="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium ${isReturned ? 'bg-red-100 text-red-800' : 'bg-green-100 text-green-800'}">
+                                    ${statusText}
+                                </span>
+                            </div>
                             <p class="text-sm text-gray-600">
                                 ${order.category} | ${order.size} | ${order.color}
                             </p>
                             <p class="text-sm text-gray-500">Qty: ${order.quantity} × ৳${order.unit_price}</p>
                         </div>
-                        <div class="text-right">
-                            <p class="font-medium text-gray-900">৳${order.total_price}</p>
+                        <div class="text-right ml-4">
+                            <p class="font-medium ${isReturned ? 'text-red-600' : 'text-gray-900'}">৳${order.total_price}</p>
                             <p class="text-xs text-gray-500">${order.sale_date}</p>
                         </div>
                     </div>
@@ -685,9 +848,13 @@ function displayCustomerHistory(data) {
         });
         
         historyHtml += '</div>';
+        console.log('Setting innerHTML:', historyHtml);
         contentDiv.innerHTML = historyHtml;
+        console.log('Removing hidden class from history div');
         historyDiv.classList.remove('hidden');
+        console.log('History div classes after removal:', historyDiv.className);
     } else {
+        console.log('No history items found, hiding history');
         historyDiv.classList.add('hidden');
     }
 }
@@ -695,6 +862,7 @@ function displayCustomerHistory(data) {
 // Auto-calculate item total when values change
 document.getElementById('quantity').addEventListener('input', calculateItemTotal);
 document.getElementById('unitPrice').addEventListener('input', calculateItemTotal);
+
 
 // Initialize advance payment calculation on page load
 document.addEventListener('DOMContentLoaded', function() {

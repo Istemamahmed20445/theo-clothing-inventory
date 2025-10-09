@@ -1,0 +1,1350 @@
+{% extends "base.html" %}
+
+{% block title %}Customer Management - THEO CLOTHING{% endblock %}
+
+{% block content %}
+<div class="min-h-screen bg-gray-50 py-6">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <!-- Header -->
+        <div class="bg-white shadow rounded-lg mb-6">
+            <div class="px-6 py-4 border-b border-gray-200">
+                <div class="flex items-center justify-between">
+                    <div>
+                        <h1 class="text-2xl font-bold text-gray-900">
+                            <i class="fas fa-users mr-2"></i>Customer Management
+                        </h1>
+                        <p class="text-sm text-gray-600 mt-1">Manage your customer database</p>
+                    </div>
+                    <div class="flex space-x-3">
+                        <button id="addCustomerBtn" 
+                                class="inline-flex items-center px-4 py-2 border border-transparent text-sm font-medium rounded-md text-white bg-blue-600 hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500">
+                            <i class="fas fa-plus mr-2"></i>Add Customer
+                        </button>
+                        <button id="exportCustomersBtn" 
+                                class="inline-flex items-center px-4 py-2 border border-gray-300 text-sm font-medium rounded-md text-gray-700 bg-white hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500">
+                            <i class="fas fa-download mr-2"></i>Export Excel
+                        </button>
+                        <button id="viewAnalyticsBtn" 
+                                class="inline-flex items-center px-4 py-2 border border-gray-300 text-sm font-medium rounded-md text-gray-700 bg-white hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500">
+                            <i class="fas fa-chart-bar mr-2"></i>Analytics
+                        </button>
+                        <button id="migrateCustomersBtn" 
+                                class="inline-flex items-center px-4 py-2 border border-gray-300 text-sm font-medium rounded-md text-gray-700 bg-white hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500">
+                            <i class="fas fa-database mr-2"></i>Migrate Data
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Top Customers Section -->
+        <div class="bg-white shadow rounded-lg mb-6">
+            <div class="px-6 py-4 border-b border-gray-200">
+                <div class="flex items-center justify-between">
+                    <h2 class="text-lg font-semibold text-gray-900">
+                        <i class="fas fa-trophy mr-2 text-yellow-500"></i>Top Customers
+                    </h2>
+                    <button id="refreshTopCustomersBtn" class="text-sm text-blue-600 hover:text-blue-800">
+                        <i class="fas fa-sync-alt mr-1"></i>Refresh
+                    </button>
+                </div>
+            </div>
+            <div class="px-6 py-4">
+                <div id="topCustomersContainer" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4">
+                    <!-- Top customers will be loaded here -->
+                    <div class="text-center text-gray-500 py-8">
+                        <i class="fas fa-spinner fa-spin text-2xl mb-2"></i>
+                        <p>Loading top customers...</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Search and Filter -->
+        <div class="bg-white shadow rounded-lg mb-6">
+            <div class="px-6 py-4">
+                <div class="flex flex-col lg:flex-row gap-4">
+                    <div class="flex-1">
+                        <label for="searchInput" class="block text-sm font-medium text-gray-700 mb-1">Search Customers</label>
+                        <input type="text" id="searchInput" placeholder="Search by name, phone, or email..."
+                               class="w-full border-gray-300 rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500 sm:text-sm">
+                    </div>
+                    <div class="sm:w-48">
+                        <label for="sortSelect" class="block text-sm font-medium text-gray-700 mb-1">Sort By</label>
+                        <select id="sortSelect" class="w-full border-gray-300 rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500 sm:text-sm">
+                            <option value="name">Name</option>
+                            <option value="phone">Phone</option>
+                            <option value="total_orders">Total Orders</option>
+                            <option value="total_spent">Total Spent</option>
+                            <option value="last_order">Last Order</option>
+                        </select>
+                    </div>
+                    <div class="sm:w-48">
+                        <label for="filterOrders" class="block text-sm font-medium text-gray-700 mb-1">Filter by Orders</label>
+                        <select id="filterOrders" class="w-full border-gray-300 rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500 sm:text-sm">
+                            <option value="all">All Customers</option>
+                            <option value="with_orders">With Orders</option>
+                            <option value="no_orders">No Orders</option>
+                            <option value="high_value">High Value (৳10,000+)</option>
+                            <option value="frequent">Frequent (5+ orders)</option>
+                        </select>
+                    </div>
+                    <div class="sm:w-48">
+                        <label for="filterDate" class="block text-sm font-medium text-gray-700 mb-1">Last Order</label>
+                        <select id="filterDate" class="w-full border-gray-300 rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500 sm:text-sm">
+                            <option value="all">All Time</option>
+                            <option value="today">Today</option>
+                            <option value="week">This Week</option>
+                            <option value="month">This Month</option>
+                            <option value="quarter">This Quarter</option>
+                            <option value="year">This Year</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="mt-4 flex flex-wrap gap-2">
+                    <button id="clearFiltersBtn" class="inline-flex items-center px-3 py-1 border border-gray-300 text-xs font-medium rounded text-gray-700 bg-white hover:bg-gray-50">
+                        <i class="fas fa-times mr-1"></i>Clear Filters
+                    </button>
+                    <span id="activeFiltersCount" class="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-blue-100 text-blue-800 hidden">
+                        0 filters active
+                    </span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Customers Cards -->
+        <div class="bg-white shadow rounded-lg">
+            <div class="px-6 py-4 border-b border-gray-200">
+                <h3 class="text-lg font-medium text-gray-900">Customers List</h3>
+                <p class="text-sm text-gray-600 mt-1" id="customerCount">Total: {{ customers|length }} customers</p>
+            </div>
+            
+            <div class="p-6">
+                {% if customers %}
+                <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6" id="customersGrid">
+                    {% for customer in customers %}
+                    <div class="customer-card bg-white border border-gray-200 rounded-lg p-4 hover:shadow-md transition-shadow" data-customer-id="{{ customer.id }}">
+                        <!-- Customer Header -->
+                        <div class="flex items-center justify-between mb-3">
+                            <div class="flex items-center">
+                                <div class="h-10 w-10 rounded-full bg-blue-100 flex items-center justify-center">
+                                    <i class="fas fa-user text-blue-600"></i>
+                                </div>
+                                <div class="ml-3">
+                                    <h4 class="text-sm font-medium text-gray-900">{{ customer.name }}</h4>
+                                    <p class="text-xs text-gray-500">ID: {{ customer.id[:8] }}...</p>
+                                </div>
+                            </div>
+                            <div class="flex items-center space-x-1">
+                                {% if customer.total_orders and customer.total_orders > 0 %}
+                                <span class="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-green-100 text-green-800">
+                                    Active
+                                </span>
+                                {% else %}
+                                <span class="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-gray-100 text-gray-800">
+                                    New
+                                </span>
+                                {% endif %}
+                            </div>
+                        </div>
+                        
+                        <!-- Customer Contact Info -->
+                        <div class="mb-3">
+                            <div class="flex items-center text-sm text-gray-600 mb-1">
+                                <i class="fas fa-phone w-4 mr-2"></i>
+                                <span>{{ customer.phone }}</span>
+                            </div>
+                            {% if customer.email %}
+                            <div class="flex items-center text-sm text-gray-600 mb-1">
+                                <i class="fas fa-envelope w-4 mr-2"></i>
+                                <span>{{ customer.email }}</span>
+                            </div>
+                            {% endif %}
+                            {% if customer.address %}
+                            <div class="flex items-center text-sm text-gray-600">
+                                <i class="fas fa-map-marker-alt w-4 mr-2"></i>
+                                <span>{{ customer.address[:25] }}{% if customer.address|length > 25 %}...{% endif %}</span>
+                            </div>
+                            {% endif %}
+                        </div>
+                        
+                        <!-- Customer Stats -->
+                        <div class="grid grid-cols-2 gap-2 mb-3">
+                            <div class="text-center p-2 bg-blue-50 rounded">
+                                <div class="text-lg font-bold text-blue-600">{{ customer.total_orders or 0 }}</div>
+                                <div class="text-xs text-blue-600">Orders</div>
+                            </div>
+                            <div class="text-center p-2 bg-green-50 rounded">
+                                <div class="text-lg font-bold text-green-600">৳{{ "%.0f"|format(customer.total_spent or 0) }}</div>
+                                <div class="text-xs text-green-600">Spent</div>
+                            </div>
+                        </div>
+                        
+                        <!-- Last Order Info -->
+                        {% if customer.last_order_date %}
+                        <div class="text-xs text-gray-500 mb-3">
+                            <i class="fas fa-clock mr-1"></i>
+                            Last order: {{ customer.last_order_date.strftime('%Y-%m-%d') if customer.last_order_date else 'N/A' }}
+                        </div>
+                        {% endif %}
+                        
+                        <!-- Quick Actions -->
+                        <div class="flex justify-between items-center">
+                            <div class="flex space-x-2">
+                                <a href="tel:{{ customer.phone }}" class="text-green-600 hover:text-green-800" title="Call">
+                                    <i class="fas fa-phone"></i>
+                                </a>
+                                <a href="https://wa.me/{{ customer.phone }}" target="_blank" class="text-green-500 hover:text-green-700" title="WhatsApp">
+                                    <i class="fab fa-whatsapp"></i>
+                                </a>
+                                {% if customer.email %}
+                                <a href="mailto:{{ customer.email }}" class="text-blue-600 hover:text-blue-800" title="Email">
+                                    <i class="fas fa-envelope"></i>
+                                </a>
+                                {% endif %}
+                            </div>
+                            <div class="flex space-x-2">
+                                <button class="text-purple-600 hover:text-purple-900 view-orders" data-customer-id="{{ customer.id }}" data-customer-name="{{ customer.name }}" title="View Orders">
+                                    <i class="fas fa-shopping-bag"></i>
+                                </button>
+                                <button class="text-blue-600 hover:text-blue-900 edit-customer" data-customer-id="{{ customer.id }}" title="Edit Customer">
+                                    <i class="fas fa-edit"></i>
+                                </button>
+                                <button class="text-red-600 hover:text-red-900 delete-customer" data-customer-id="{{ customer.id }}" data-customer-name="{{ customer.name }}" title="Delete Customer">
+                                    <i class="fas fa-trash"></i>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                    {% endfor %}
+                </div>
+                {% else %}
+                <div class="text-center py-12">
+                    <i class="fas fa-users text-gray-400 text-6xl mb-4"></i>
+                    <h3 class="text-lg font-medium text-gray-900 mb-2">No customers found</h3>
+                    <p class="text-gray-500 mb-4">Get started by adding your first customer.</p>
+                    <button id="addFirstCustomerBtn" class="inline-flex items-center px-4 py-2 border border-transparent text-sm font-medium rounded-md text-white bg-blue-600 hover:bg-blue-700">
+                        <i class="fas fa-plus mr-2"></i>Add Customer
+                    </button>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Add Customer Modal -->
+<div id="addCustomerModal" class="fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full hidden">
+    <div class="relative top-20 mx-auto p-5 border w-96 shadow-lg rounded-md bg-white">
+        <div class="mt-3">
+            <div class="flex items-center justify-between mb-4">
+                <h3 class="text-lg font-medium text-gray-900">Add New Customer</h3>
+                <button id="closeAddModal" class="text-gray-400 hover:text-gray-600">
+                    <i class="fas fa-times"></i>
+                </button>
+            </div>
+            <form id="addCustomerForm" class="space-y-4">
+                <div>
+                    <label for="customerName" class="block text-sm font-medium text-gray-700">Customer Name *</label>
+                    <input type="text" id="customerName" name="name" required
+                           class="mt-1 block w-full border-gray-300 rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500 sm:text-sm">
+                </div>
+                <div>
+                    <label for="customerPhone" class="block text-sm font-medium text-gray-700">Phone Number *</label>
+                    <input type="tel" id="customerPhone" name="phone" required
+                           class="mt-1 block w-full border-gray-300 rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500 sm:text-sm">
+                </div>
+                <div>
+                    <label for="customerEmail" class="block text-sm font-medium text-gray-700">Email</label>
+                    <input type="email" id="customerEmail" name="email"
+                           class="mt-1 block w-full border-gray-300 rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500 sm:text-sm">
+                </div>
+                <div>
+                    <label for="customerAddress" class="block text-sm font-medium text-gray-700">Address</label>
+                    <textarea id="customerAddress" name="address" rows="3"
+                              class="mt-1 block w-full border-gray-300 rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500 sm:text-sm"></textarea>
+                </div>
+                <div class="flex justify-end space-x-3 pt-4">
+                    <button type="button" id="cancelAddBtn" class="px-4 py-2 border border-gray-300 text-sm font-medium rounded-md text-gray-700 bg-white hover:bg-gray-50">
+                        Cancel
+                    </button>
+                    <button type="submit" class="px-4 py-2 border border-transparent text-sm font-medium rounded-md text-white bg-blue-600 hover:bg-blue-700">
+                        Add Customer
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Edit Customer Modal -->
+<div id="editCustomerModal" class="fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full hidden">
+    <div class="relative top-20 mx-auto p-5 border w-96 shadow-lg rounded-md bg-white">
+        <div class="mt-3">
+            <div class="flex items-center justify-between mb-4">
+                <h3 class="text-lg font-medium text-gray-900">Edit Customer</h3>
+                <button id="closeEditModal" class="text-gray-400 hover:text-gray-600">
+                    <i class="fas fa-times"></i>
+                </button>
+            </div>
+            <form id="editCustomerForm" class="space-y-4">
+                <input type="hidden" id="editCustomerId" name="customer_id">
+                <div>
+                    <label for="editCustomerName" class="block text-sm font-medium text-gray-700">Customer Name *</label>
+                    <input type="text" id="editCustomerName" name="name" required
+                           class="mt-1 block w-full border-gray-300 rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500 sm:text-sm">
+                </div>
+                <div>
+                    <label for="editCustomerPhone" class="block text-sm font-medium text-gray-700">Phone Number *</label>
+                    <input type="tel" id="editCustomerPhone" name="phone" required
+                           class="mt-1 block w-full border-gray-300 rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500 sm:text-sm">
+                </div>
+                <div>
+                    <label for="editCustomerEmail" class="block text-sm font-medium text-gray-700">Email</label>
+                    <input type="email" id="editCustomerEmail" name="email"
+                           class="mt-1 block w-full border-gray-300 rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500 sm:text-sm">
+                </div>
+                <div>
+                    <label for="editCustomerAddress" class="block text-sm font-medium text-gray-700">Address</label>
+                    <textarea id="editCustomerAddress" name="address" rows="3"
+                              class="mt-1 block w-full border-gray-300 rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500 sm:text-sm"></textarea>
+                </div>
+                <div class="flex justify-end space-x-3 pt-4">
+                    <button type="button" id="cancelEditBtn" class="px-4 py-2 border border-gray-300 text-sm font-medium rounded-md text-gray-700 bg-white hover:bg-gray-50">
+                        Cancel
+                    </button>
+                    <button type="submit" class="px-4 py-2 border border-transparent text-sm font-medium rounded-md text-white bg-blue-600 hover:bg-blue-700">
+                        Update Customer
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Customer History Modal -->
+<div id="customerHistoryModal" class="fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full hidden">
+    <div class="relative top-20 mx-auto p-5 border w-4/5 max-w-4xl shadow-lg rounded-md bg-white">
+        <div class="mt-3">
+            <div class="flex items-center justify-between mb-4">
+                <h3 class="text-lg font-medium text-gray-900">Customer History</h3>
+                <button id="closeHistoryModal" class="text-gray-400 hover:text-gray-600">
+                    <i class="fas fa-times"></i>
+                </button>
+            </div>
+            <div id="historyContent" class="max-h-96 overflow-y-auto">
+                <!-- History content will be loaded here -->
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Analytics Modal -->
+<div id="analyticsModal" class="fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full hidden">
+    <div class="relative top-20 mx-auto p-5 border w-4/5 max-w-4xl shadow-lg rounded-md bg-white">
+        <div class="mt-3">
+            <div class="flex items-center justify-between mb-4">
+                <h3 class="text-lg font-medium text-gray-900">Customer Analytics</h3>
+                <button id="closeAnalyticsModal" class="text-gray-400 hover:text-gray-600">
+                    <i class="fas fa-times"></i>
+                </button>
+            </div>
+            <div id="analyticsContent" class="space-y-6">
+                <!-- Analytics content will be loaded here -->
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Customer Order History Modal -->
+<div id="customerOrderHistoryModal" class="fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full hidden">
+    <div class="relative top-10 mx-auto p-5 border w-11/12 max-w-6xl shadow-lg rounded-md bg-white">
+        <div class="mt-3">
+            <div class="flex items-center justify-between mb-4">
+                <h3 class="text-lg font-medium text-gray-900">
+                    <i class="fas fa-shopping-bag mr-2"></i>Customer Order History
+                </h3>
+                <button id="closeOrderHistoryModal" class="text-gray-400 hover:text-gray-600">
+                    <i class="fas fa-times"></i>
+                </button>
+            </div>
+            
+            <!-- Customer Info Header -->
+            <div id="customerInfoHeader" class="bg-gray-50 p-4 rounded-lg mb-4">
+                <!-- Customer info will be loaded here -->
+            </div>
+            
+            <!-- Orders List -->
+            <div id="ordersContent" class="max-h-96 overflow-y-auto">
+                <!-- Orders content will be loaded here -->
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Edit Customer Modal -->
+<div id="editCustomerModal" class="fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full hidden">
+    <div class="relative top-20 mx-auto p-5 border w-96 shadow-lg rounded-md bg-white">
+        <div class="mt-3">
+            <div class="flex items-center justify-between mb-4">
+                <h3 class="text-lg font-medium text-gray-900">Edit Customer</h3>
+                <button onclick="document.getElementById('editCustomerModal').classList.add('hidden')" class="text-gray-400 hover:text-gray-600">
+                    <i class="fas fa-times"></i>
+                </button>
+            </div>
+            
+            <form id="editCustomerForm" class="space-y-4">
+                <input type="hidden" id="editCustomerId">
+                
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">Customer Name</label>
+                    <input type="text" id="editCustomerName" required
+                           class="w-full border-gray-300 rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500 sm:text-sm">
+                </div>
+                
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">Phone Number</label>
+                    <input type="tel" id="editCustomerPhone" required
+                           class="w-full border-gray-300 rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500 sm:text-sm">
+                </div>
+                
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">Email</label>
+                    <input type="email" id="editCustomerEmail"
+                           class="w-full border-gray-300 rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500 sm:text-sm">
+                </div>
+                
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">Address</label>
+                    <textarea id="editCustomerAddress" rows="3"
+                              class="w-full border-gray-300 rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500 sm:text-sm"></textarea>
+                </div>
+                
+                <div class="flex justify-end space-x-3 pt-4">
+                    <button type="button" onclick="document.getElementById('editCustomerModal').classList.add('hidden')"
+                            class="px-4 py-2 border border-gray-300 text-sm font-medium rounded-md text-gray-700 bg-white hover:bg-gray-50">
+                        Cancel
+                    </button>
+                    <button type="submit"
+                            class="px-4 py-2 border border-transparent text-sm font-medium rounded-md text-white bg-blue-600 hover:bg-blue-700">
+                        Update Customer
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Loading Modal -->
+<div id="loadingModal" class="fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full hidden">
+    <div class="relative top-20 mx-auto p-5 border w-96 shadow-lg rounded-md bg-white">
+        <div class="mt-3 text-center">
+            <div class="mx-auto flex items-center justify-center h-12 w-12 rounded-full bg-blue-100">
+                <i class="fas fa-spinner fa-spin text-blue-600"></i>
+            </div>
+            <h3 class="text-lg font-medium text-gray-900 mt-2">Processing</h3>
+            <p class="text-sm text-gray-500 mt-1">Please wait...</p>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+// Customer management functionality
+let customers = [];
+try {
+    customers = JSON.parse('{{ customers|tojson|safe }}');
+} catch (e) {
+    console.error('Error loading customers:', e);
+    customers = [];
+}
+console.log('Customers loaded:', customers);
+
+// Add a test customer if none exist (for testing purposes)
+if (customers.length === 0) {
+    console.log('No customers found, adding test customer for debugging');
+    customers = [{
+        id: 'test123',
+        name: 'Test Customer',
+        phone: '01234567890',
+        email: 'test@example.com',
+        address: 'Test Address',
+        total_orders: 1,
+        total_spent: 100.00,
+        last_order_date: '2025-10-09'
+    }];
+}
+
+// Initialize everything when DOM is loaded
+document.addEventListener('DOMContentLoaded', function() {
+    console.log('DOM loaded, customers available:', customers.length);
+    
+    // Load top customers
+    loadTopCustomers();
+    
+    // Initialize search and filter
+    initializeSearchAndFilter();
+    
+    // Set up event listeners for buttons
+    setupEventListeners();
+    
+    // Test if view orders buttons exist
+    const viewOrdersButtons = document.querySelectorAll('.view-orders');
+    console.log('View orders buttons found:', viewOrdersButtons.length);
+});
+
+// Set up all event listeners
+function setupEventListeners() {
+    // Add Customer Modal
+    const addCustomerBtn = document.getElementById('addCustomerBtn');
+    if (addCustomerBtn) {
+        addCustomerBtn.addEventListener('click', function() {
+            document.getElementById('addCustomerModal').classList.remove('hidden');
+        });
+    }
+    
+    const addFirstCustomerBtn = document.getElementById('addFirstCustomerBtn');
+    if (addFirstCustomerBtn) {
+        addFirstCustomerBtn.addEventListener('click', function() {
+            document.getElementById('addCustomerModal').classList.remove('hidden');
+        });
+    }
+    
+    // Close Add Modal
+    const closeAddModal = document.getElementById('closeAddModal');
+    if (closeAddModal) {
+        closeAddModal.addEventListener('click', function() {
+            document.getElementById('addCustomerModal').classList.add('hidden');
+        });
+    }
+    
+    // Cancel Add Button
+    const cancelAddBtn = document.getElementById('cancelAddBtn');
+    if (cancelAddBtn) {
+        cancelAddBtn.addEventListener('click', function() {
+            document.getElementById('addCustomerModal').classList.add('hidden');
+        });
+    }
+    
+    // Export Button
+    const exportCustomersBtn = document.getElementById('exportCustomersBtn');
+    if (exportCustomersBtn) {
+        exportCustomersBtn.addEventListener('click', function() {
+            window.location.href = '/export_customers_excel';
+        });
+    }
+    
+    // View Analytics Button
+    const viewAnalyticsBtn = document.getElementById('viewAnalyticsBtn');
+    if (viewAnalyticsBtn) {
+        viewAnalyticsBtn.addEventListener('click', function() {
+            document.getElementById('loadingModal').classList.remove('hidden');
+            fetch('/api/top_customers')
+                .then(response => response.json())
+                .then(data => {
+                    document.getElementById('loadingModal').classList.add('hidden');
+                    if (data.error) {
+                        alert('Error: ' + data.error);
+                        return;
+                    }
+                    displayAnalytics(data.top_customers);
+                    document.getElementById('analyticsModal').classList.remove('hidden');
+                })
+                .catch(error => {
+                    document.getElementById('loadingModal').classList.add('hidden');
+                    console.error('Error:', error);
+                    alert('An error occurred while loading analytics');
+                });
+        });
+    }
+    
+    // Close Analytics Modal
+    const closeAnalyticsModal = document.getElementById('closeAnalyticsModal');
+    if (closeAnalyticsModal) {
+        closeAnalyticsModal.addEventListener('click', function() {
+            document.getElementById('analyticsModal').classList.add('hidden');
+        });
+    }
+    
+    // Refresh Top Customers Button
+    const refreshTopCustomersBtn = document.getElementById('refreshTopCustomersBtn');
+    if (refreshTopCustomersBtn) {
+        refreshTopCustomersBtn.addEventListener('click', loadTopCustomers);
+    }
+    
+    // Close Order History Modal
+    const closeOrderHistoryModal = document.getElementById('closeOrderHistoryModal');
+    if (closeOrderHistoryModal) {
+        closeOrderHistoryModal.addEventListener('click', function() {
+            document.getElementById('orderHistoryModal').classList.add('hidden');
+        });
+    }
+    
+    // Migrate Customers Button
+    const migrateCustomersBtn = document.getElementById('migrateCustomersBtn');
+    if (migrateCustomersBtn) {
+        migrateCustomersBtn.addEventListener('click', function() {
+            if (confirm('This will migrate customer data from sales records. Continue?')) {
+                document.getElementById('loadingModal').classList.remove('hidden');
+                fetch('/migrate_customers', { method: 'POST' })
+                    .then(response => response.json())
+                    .then(result => {
+                        document.getElementById('loadingModal').classList.add('hidden');
+                        if (result.success) {
+                            alert('Customer migration completed successfully!');
+                            location.reload();
+                        } else {
+                            alert('Error: ' + result.error);
+                        }
+                    })
+                    .catch(error => {
+                        document.getElementById('loadingModal').classList.add('hidden');
+                        console.error('Error:', error);
+                        alert('An error occurred during migration');
+                    });
+            }
+        });
+    }
+}
+
+// Search functionality for customer cards
+document.getElementById('searchInput').addEventListener('input', function() {
+    const searchTerm = this.value.toLowerCase();
+    const cards = document.querySelectorAll('.customer-card');
+    let visibleCount = 0;
+    
+    cards.forEach(card => {
+        const name = card.querySelector('h4').textContent.toLowerCase();
+        const phone = card.querySelector('.fas.fa-phone').parentElement.textContent.toLowerCase();
+        const emailElement = card.querySelector('.fas.fa-envelope');
+        const email = emailElement ? emailElement.parentElement.textContent.toLowerCase() : '';
+        
+        if (name.includes(searchTerm) || phone.includes(searchTerm) || email.includes(searchTerm)) {
+            card.style.display = '';
+            visibleCount++;
+        } else {
+            card.style.display = 'none';
+        }
+    });
+    
+    document.getElementById('customerCount').textContent = `Showing: ${visibleCount} customers`;
+});
+
+// Sort functionality for customer cards
+document.getElementById('sortSelect').addEventListener('change', function() {
+    const sortBy = this.value;
+    const grid = document.getElementById('customersGrid');
+    const cards = Array.from(grid.querySelectorAll('.customer-card'));
+    
+    cards.sort((a, b) => {
+        let aValue, bValue;
+        
+        switch(sortBy) {
+            case 'name':
+                aValue = a.querySelector('h4').textContent;
+                bValue = b.querySelector('h4').textContent;
+                return aValue.localeCompare(bValue);
+            case 'phone':
+                aValue = a.querySelector('.fas.fa-phone').parentElement.textContent.trim();
+                bValue = b.querySelector('.fas.fa-phone').parentElement.textContent.trim();
+                return aValue.localeCompare(bValue);
+            case 'total_orders':
+                aValue = parseInt(a.querySelector('.text-blue-600').textContent) || 0;
+                bValue = parseInt(b.querySelector('.text-blue-600').textContent) || 0;
+                return bValue - aValue;
+            case 'total_spent':
+                aValue = parseFloat(a.querySelector('.text-green-600').textContent.replace('৳', '')) || 0;
+                bValue = parseFloat(b.querySelector('.text-green-600').textContent.replace('৳', '')) || 0;
+                return bValue - aValue;
+            case 'last_order':
+                const aLastOrder = a.querySelector('.fas.fa-clock')?.parentElement?.textContent || 'N/A';
+                const bLastOrder = b.querySelector('.fas.fa-clock')?.parentElement?.textContent || 'N/A';
+                return bLastOrder.localeCompare(aLastOrder);
+            default:
+                return 0;
+        }
+    });
+    
+    cards.forEach(card => grid.appendChild(card));
+});
+
+// Event listeners moved to setupEventListeners() function
+
+// Add Customer Form
+document.getElementById('addCustomerForm').addEventListener('submit', function(e) {
+    e.preventDefault();
+    
+    const formData = new FormData(this);
+    const data = Object.fromEntries(formData);
+    
+    document.getElementById('loadingModal').classList.remove('hidden');
+    
+    fetch('/add_customer', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(data)
+    })
+    .then(response => response.json())
+    .then(result => {
+        document.getElementById('loadingModal').classList.add('hidden');
+        
+        if (result.success) {
+            alert('Customer added successfully!');
+            location.reload();
+        } else {
+            alert('Error: ' + result.error);
+        }
+    })
+    .catch(error => {
+        document.getElementById('loadingModal').classList.add('hidden');
+        console.error('Error:', error);
+        alert('An error occurred while adding the customer');
+    });
+});
+
+// View Orders functionality
+document.addEventListener('click', function(e) {
+    if (e.target.closest('.view-orders')) {
+        const customerId = e.target.closest('.view-orders').dataset.customerId;
+        const customerName = e.target.closest('.view-orders').dataset.customerName;
+        
+        console.log('View orders button clicked for customer ID:', customerId, 'Name:', customerName);
+        
+        // Use the existing working function
+        viewCustomerOrders(customerId, customerName);
+    }
+});
+
+// Edit Customer functionality
+document.addEventListener('click', function(e) {
+    if (e.target.closest('.edit-customer')) {
+        const customerId = e.target.closest('.edit-customer').dataset.customerId;
+        console.log('Edit button clicked for customer ID:', customerId);
+        
+        const customer = customers.find(c => c.id === customerId);
+        console.log('Found customer:', customer);
+        
+        if (customer) {
+            document.getElementById('editCustomerId').value = customer.id;
+            document.getElementById('editCustomerName').value = customer.name;
+            document.getElementById('editCustomerPhone').value = customer.phone;
+            document.getElementById('editCustomerEmail').value = customer.email || '';
+            document.getElementById('editCustomerAddress').value = customer.address || '';
+            
+            document.getElementById('editCustomerModal').classList.remove('hidden');
+        } else {
+            console.error('Customer not found with ID:', customerId);
+            alert('Customer not found');
+        }
+    }
+});
+
+// Delete Customer functionality
+document.addEventListener('click', function(e) {
+    if (e.target.closest('.delete-customer')) {
+        const customerId = e.target.closest('.delete-customer').dataset.customerId;
+        const customerName = e.target.closest('.delete-customer').dataset.customerName;
+        
+        console.log('Delete button clicked for customer ID:', customerId, 'Name:', customerName);
+        
+        if (confirm(`Are you sure you want to delete customer "${customerName}"?`)) {
+            document.getElementById('loadingModal').classList.remove('hidden');
+            
+            fetch(`/delete_customer/${customerId}`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                }
+            })
+            .then(response => response.json())
+            .then(result => {
+                document.getElementById('loadingModal').classList.add('hidden');
+                
+                if (result.success) {
+                    alert('Customer deleted successfully!');
+                    location.reload();
+                } else {
+                    alert('Error: ' + result.error);
+                }
+            })
+            .catch(error => {
+                document.getElementById('loadingModal').classList.add('hidden');
+                console.error('Error:', error);
+                alert('An error occurred while deleting the customer');
+            });
+        }
+    }
+});
+
+// Edit Customer Form Submission
+document.getElementById('editCustomerForm').addEventListener('submit', function(e) {
+    e.preventDefault();
+    
+    const customerId = document.getElementById('editCustomerId').value;
+    const formData = {
+        name: document.getElementById('editCustomerName').value,
+        phone: document.getElementById('editCustomerPhone').value,
+        email: document.getElementById('editCustomerEmail').value,
+        address: document.getElementById('editCustomerAddress').value
+    };
+    
+    document.getElementById('loadingModal').classList.remove('hidden');
+    
+    fetch(`/edit_customer/${customerId}`, {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(formData)
+    })
+    .then(response => response.json())
+    .then(result => {
+        document.getElementById('loadingModal').classList.add('hidden');
+        
+        if (result.success) {
+            alert('Customer updated successfully!');
+            document.getElementById('editCustomerModal').classList.add('hidden');
+            location.reload();
+        } else {
+            alert('Error: ' + result.error);
+        }
+    })
+    .catch(error => {
+        document.getElementById('loadingModal').classList.add('hidden');
+        console.error('Error:', error);
+        alert('An error occurred while updating the customer');
+    });
+});
+
+// Event listeners moved to setupEventListeners() function
+
+function displayAnalytics(data) {
+    const contentDiv = document.getElementById('analyticsContent');
+    
+    let analyticsHtml = `
+        <!-- Summary Cards -->
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div class="bg-blue-50 p-4 rounded-lg">
+                <div class="flex items-center">
+                    <div class="flex-shrink-0">
+                        <i class="fas fa-users text-blue-600 text-2xl"></i>
+                    </div>
+                    <div class="ml-3">
+                        <p class="text-sm font-medium text-blue-600">Total Customers</p>
+                        <p class="text-2xl font-bold text-blue-900">${data.total_customers}</p>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="bg-green-50 p-4 rounded-lg">
+                <div class="flex items-center">
+                    <div class="flex-shrink-0">
+                        <i class="fas fa-shopping-cart text-green-600 text-2xl"></i>
+                    </div>
+                    <div class="ml-3">
+                        <p class="text-sm font-medium text-green-600">Customers with Orders</p>
+                        <p class="text-2xl font-bold text-green-900">${data.customers_with_orders}</p>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="bg-purple-50 p-4 rounded-lg">
+                <div class="flex items-center">
+                    <div class="flex-shrink-0">
+                        <i class="fas fa-receipt text-purple-600 text-2xl"></i>
+                    </div>
+                    <div class="ml-3">
+                        <p class="text-sm font-medium text-purple-600">Total Orders</p>
+                        <p class="text-2xl font-bold text-purple-900">${data.total_orders}</p>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="bg-orange-50 p-4 rounded-lg">
+                <div class="flex items-center">
+                    <div class="flex-shrink-0">
+                        <i class="fas fa-dollar-sign text-orange-600 text-2xl"></i>
+                    </div>
+                    <div class="ml-3">
+                        <p class="text-sm font-medium text-orange-600">Total Revenue</p>
+                        <p class="text-2xl font-bold text-orange-900">৳${data.total_revenue.toFixed(2)}</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <!-- Averages -->
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div class="bg-gray-50 p-4 rounded-lg">
+                <h4 class="text-lg font-medium text-gray-900 mb-2">Average Orders per Customer</h4>
+                <p class="text-3xl font-bold text-gray-900">${data.avg_orders_per_customer}</p>
+            </div>
+            
+            <div class="bg-gray-50 p-4 rounded-lg">
+                <h4 class="text-lg font-medium text-gray-900 mb-2">Average Spent per Customer</h4>
+                <p class="text-3xl font-bold text-gray-900">৳${data.avg_spent_per_customer.toFixed(2)}</p>
+            </div>
+        </div>
+        
+        <!-- Top Customers -->
+        <div class="bg-white border rounded-lg p-4">
+            <h4 class="text-lg font-medium text-gray-900 mb-4">Top Customers by Total Spent</h4>
+            <div class="overflow-x-auto">
+                <table class="min-w-full divide-y divide-gray-200">
+                    <thead class="bg-gray-50">
+                        <tr>
+                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Rank</th>
+                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Customer</th>
+                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Phone</th>
+                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Orders</th>
+                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Total Spent</th>
+                        </tr>
+                    </thead>
+                    <tbody class="bg-white divide-y divide-gray-200">
+    `;
+    
+    data.top_customers.forEach((customer, index) => {
+        analyticsHtml += `
+            <tr>
+                <td class="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">
+                    <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${index < 3 ? 'bg-yellow-100 text-yellow-800' : 'bg-gray-100 text-gray-800'}">
+                        #${index + 1}
+                    </span>
+                </td>
+                <td class="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">${customer.name}</td>
+                <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">${customer.phone}</td>
+                <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">${customer.orders}</td>
+                <td class="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">৳${customer.spent.toFixed(2)}</td>
+            </tr>
+        `;
+    });
+    
+    analyticsHtml += `
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    `;
+    
+    contentDiv.innerHTML = analyticsHtml;
+}
+
+document.getElementById('closeAnalyticsModal').addEventListener('click', function() {
+    document.getElementById('analyticsModal').classList.add('hidden');
+});
+
+// Top Customers functionality
+function loadTopCustomers() {
+    fetch('/api/top_customers')
+        .then(response => response.json())
+        .then(data => {
+            if (data.error) {
+                console.error('Error loading top customers:', data.error);
+                return;
+            }
+            
+            displayTopCustomers(data.top_customers);
+        })
+        .catch(error => {
+            console.error('Error loading top customers:', error);
+        });
+}
+
+function displayTopCustomers(customers) {
+    const container = document.getElementById('topCustomersContainer');
+    
+    if (!customers || customers.length === 0) {
+        container.innerHTML = `
+            <div class="text-center text-gray-500 py-8 col-span-full">
+                <i class="fas fa-users text-2xl mb-2"></i>
+                <p>No customers with orders found</p>
+            </div>
+        `;
+        return;
+    }
+    
+    let html = '';
+    customers.forEach((customer, index) => {
+        const rankClass = index < 3 ? 'bg-gradient-to-r from-yellow-400 to-yellow-500 text-white' : 'bg-gray-100 text-gray-800';
+        const rankIcon = index === 0 ? 'fas fa-crown' : index === 1 ? 'fas fa-medal' : index === 2 ? 'fas fa-award' : 'fas fa-trophy';
+        
+        html += `
+            <div class="bg-white border rounded-lg p-4 hover:shadow-md transition-shadow cursor-pointer" onclick="viewCustomerOrders('${customer.id}', '${customer.name}')">
+                <div class="flex items-center justify-between mb-2">
+                    <span class="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium ${rankClass}">
+                        <i class="${rankIcon} mr-1"></i>
+                        #${index + 1}
+                    </span>
+                    <span class="text-xs text-gray-500">${customer.total_orders} orders</span>
+                </div>
+                <h4 class="font-medium text-gray-900 mb-1">${customer.name}</h4>
+                <p class="text-sm text-gray-600 mb-2">${customer.phone}</p>
+                <div class="flex justify-between items-center">
+                    <span class="text-lg font-bold text-green-600">৳${parseFloat(customer.total_spent).toFixed(2)}</span>
+                    <span class="text-xs text-gray-500">Avg: ৳${parseFloat(customer.avg_order_value).toFixed(2)}</span>
+                </div>
+            </div>
+        `;
+    });
+    
+    container.innerHTML = html;
+}
+
+// Customer Order History functionality
+function viewCustomerOrders(customerId, customerName) {
+    document.getElementById('loadingModal').classList.remove('hidden');
+    
+    fetch(`/api/customer_orders/${customerId}`)
+        .then(response => response.json())
+        .then(data => {
+            document.getElementById('loadingModal').classList.add('hidden');
+            
+            if (data.error) {
+                alert('Error: ' + data.error);
+                return;
+            }
+            
+            displayCustomerOrderHistory(data);
+        })
+        .catch(error => {
+            document.getElementById('loadingModal').classList.add('hidden');
+            console.error('Error loading customer orders:', error);
+            alert('An error occurred while loading customer orders');
+        });
+}
+
+function displayCustomerOrderHistory(data) {
+    const customer = data.customer;
+    const orders = data.orders;
+    
+    // Update customer info header
+    const customerInfoHeader = document.getElementById('customerInfoHeader');
+    customerInfoHeader.innerHTML = `
+        <div class="flex items-center justify-between">
+            <div>
+                <h4 class="text-lg font-semibold text-gray-900">${customer.name}</h4>
+                <p class="text-sm text-gray-600">${customer.phone}</p>
+                ${customer.address ? `<p class="text-sm text-gray-500">${customer.address}</p>` : ''}
+            </div>
+            <div class="text-right">
+                <p class="text-sm text-gray-600">Total Orders: <span class="font-semibold">${orders.length}</span></p>
+                <p class="text-sm text-gray-600">Total Spent: <span class="font-semibold text-green-600">৳${parseFloat(customer.total_spent || 0).toFixed(2)}</span></p>
+                <p class="text-sm text-gray-600">Avg Order: <span class="font-semibold">৳${parseFloat(customer.avg_order_value || 0).toFixed(2)}</span></p>
+            </div>
+        </div>
+    `;
+    
+    // Update orders content
+    const ordersContent = document.getElementById('ordersContent');
+    
+    if (!orders || orders.length === 0) {
+        ordersContent.innerHTML = `
+            <div class="text-center py-8">
+                <i class="fas fa-shopping-bag text-gray-400 text-4xl mb-4"></i>
+                <h4 class="text-lg font-medium text-gray-900 mb-2">No Orders Found</h4>
+                <p class="text-gray-500">This customer hasn't made any orders yet.</p>
+            </div>
+        `;
+    } else {
+        let ordersHtml = '<div class="space-y-4">';
+        
+        orders.forEach(order => {
+            const statusColor = getOrderStatusColor(order.order_status);
+            const statusText = getOrderStatusText(order.order_status);
+            
+            ordersHtml += `
+                <div class="border rounded-lg p-4 bg-white">
+                    <div class="flex items-center justify-between mb-3">
+                        <div>
+                            <h5 class="font-medium text-gray-900">${order.order_id}</h5>
+                            <p class="text-sm text-gray-600">${order.sale_date}</p>
+                        </div>
+                        <div class="text-right">
+                            <span class="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium ${statusColor} bg-opacity-20">
+                                ${statusText}
+                            </span>
+                            <p class="text-lg font-bold text-gray-900 mt-1">৳${parseFloat(order.order_total).toFixed(2)}</p>
+                        </div>
+                    </div>
+                    
+                    <div class="border-t pt-3">
+                        <h6 class="text-sm font-medium text-gray-700 mb-2">Items:</h6>
+                        <div class="space-y-2">
+            `;
+            
+            order.items.forEach(item => {
+                const itemStatusColor = item.item_status === 'returned' ? 'text-red-600' : 'text-gray-600';
+                const itemStatusIcon = item.item_status === 'returned' ? 'fas fa-undo' : 'fas fa-check';
+                
+                ordersHtml += `
+                    <div class="flex items-center justify-between text-sm">
+                        <div class="flex items-center">
+                            <i class="${itemStatusIcon} ${itemStatusColor} mr-2"></i>
+                            <span class="font-medium">${item.product_name}</span>
+                            ${item.category ? `<span class="text-gray-500 ml-2">(${item.category})</span>` : ''}
+                            ${item.size ? `<span class="text-gray-500 ml-1">Size: ${item.size}</span>` : ''}
+                            ${item.color ? `<span class="text-gray-500 ml-1">Color: ${item.color}</span>` : ''}
+                        </div>
+                        <div class="text-right">
+                            <span class="text-gray-600">Qty: ${item.quantity}</span>
+                            <span class="ml-2 font-medium">৳${parseFloat(item.total_price).toFixed(2)}</span>
+                        </div>
+                    </div>
+                `;
+            });
+            
+            ordersHtml += `
+                        </div>
+                    </div>
+                    
+                    ${order.order_note ? `
+                        <div class="border-t pt-3 mt-3">
+                            <p class="text-sm text-gray-600"><strong>Note:</strong> ${order.order_note}</p>
+                        </div>
+                    ` : ''}
+                    
+                    <div class="border-t pt-3 mt-3 flex justify-between text-sm text-gray-600">
+                        <span>Delivery: ${getDeliveryOptionText(order.delivery_option)}</span>
+                        <span>Items: ${order.items.length}</span>
+                    </div>
+                </div>
+            `;
+        });
+        
+        ordersHtml += '</div>';
+        ordersContent.innerHTML = ordersHtml;
+    }
+    
+    // Show the modal
+    document.getElementById('customerOrderHistoryModal').classList.remove('hidden');
+}
+
+function getOrderStatusColor(status) {
+    switch(status) {
+        case 'delivered': return 'text-green-600';
+        case 'pending': return 'text-yellow-600';
+        case 'emergency': return 'text-orange-600';
+        case 'returned': return 'text-red-600';
+        case 'deleted': return 'text-gray-600';
+        default: return 'text-gray-600';
+    }
+}
+
+function getOrderStatusText(status) {
+    switch(status) {
+        case 'delivered': return 'Delivered';
+        case 'pending': return 'Pending';
+        case 'emergency': return 'Emergency';
+        case 'returned': return 'Returned';
+        case 'deleted': return 'Deleted';
+        default: return 'Unknown';
+    }
+}
+
+function getDeliveryOptionText(option) {
+    switch(option) {
+        case 'inside_dhaka': return 'Inside Dhaka (৳80)';
+        case 'outside_dhaka': return 'Outside Dhaka (৳130)';
+        case 'no_delivery': return 'No Delivery (Pickup)';
+        default: return 'Unknown';
+    }
+}
+
+// Event listeners
+// Event listener moved to setupEventListeners() function
+// Event listener moved to setupEventListeners() function
+
+// Add event listeners for view orders buttons
+document.addEventListener('click', function(e) {
+    if (e.target.closest('.view-orders')) {
+        const button = e.target.closest('.view-orders');
+        const customerId = button.dataset.customerId;
+        const customerName = button.dataset.customerName;
+        viewCustomerOrders(customerId, customerName);
+    }
+});
+
+// Event listener moved to setupEventListeners() function
+
+// Enhanced Search and Filter functionality
+let allCustomers = [];
+let filteredCustomers = [];
+
+function initializeSearchAndFilter() {
+    // Get all customers from the cards
+    const customerCards = document.querySelectorAll('.customer-card');
+    allCustomers = Array.from(customerCards).map(card => {
+        const customerId = card.dataset.customerId;
+        const name = card.querySelector('h4')?.textContent || '';
+        const phone = card.querySelector('.fas.fa-phone')?.parentElement?.textContent?.trim() || '';
+        const emailElement = card.querySelector('.fas.fa-envelope');
+        const email = emailElement ? emailElement.parentElement.textContent.trim() : '';
+        const addressElement = card.querySelector('.fas.fa-map-marker-alt');
+        const address = addressElement ? addressElement.parentElement.textContent.trim() : '';
+        const totalOrders = parseInt(card.querySelector('.text-blue-600')?.textContent) || 0;
+        const totalSpent = parseFloat(card.querySelector('.text-green-600')?.textContent?.replace('৳', '')) || 0;
+        const lastOrderElement = card.querySelector('.fas.fa-clock');
+        const lastOrderDate = lastOrderElement ? lastOrderElement.parentElement.textContent.replace('Last order: ', '') : '';
+        
+        return {
+            id: customerId,
+            name: name,
+            phone: phone,
+            email: email,
+            address: address,
+            totalOrders: totalOrders,
+            totalSpent: totalSpent,
+            lastOrderDate: lastOrderDate,
+            element: card
+        };
+    });
+    
+    filteredCustomers = [...allCustomers];
+}
+
+function filterCustomers() {
+    const searchTerm = document.getElementById('searchInput').value.toLowerCase();
+    const orderFilter = document.getElementById('filterOrders').value;
+    const dateFilter = document.getElementById('filterDate').value;
+    const sortBy = document.getElementById('sortSelect').value;
+    
+    // Apply search filter
+    let filtered = allCustomers.filter(customer => {
+        const matchesSearch = !searchTerm || 
+            customer.name.toLowerCase().includes(searchTerm) ||
+            customer.phone.includes(searchTerm) ||
+            customer.email.toLowerCase().includes(searchTerm);
+        
+        if (!matchesSearch) return false;
+        
+        // Apply order filter
+        switch(orderFilter) {
+            case 'with_orders':
+                return customer.totalOrders > 0;
+            case 'no_orders':
+                return customer.totalOrders === 0;
+            case 'high_value':
+                return customer.totalSpent >= 10000;
+            case 'frequent':
+                return customer.totalOrders >= 5;
+            default:
+                return true;
+        }
+    });
+    
+    // Apply date filter
+    if (dateFilter !== 'all') {
+        const now = new Date();
+        const filterDate = new Date();
+        
+        switch(dateFilter) {
+            case 'today':
+                filterDate.setHours(0, 0, 0, 0);
+                break;
+            case 'week':
+                filterDate.setDate(now.getDate() - 7);
+                break;
+            case 'month':
+                filterDate.setMonth(now.getMonth() - 1);
+                break;
+            case 'quarter':
+                filterDate.setMonth(now.getMonth() - 3);
+                break;
+            case 'year':
+                filterDate.setFullYear(now.getFullYear() - 1);
+                break;
+        }
+        
+        filtered = filtered.filter(customer => {
+            if (!customer.lastOrderDate || customer.lastOrderDate === 'N/A') return false;
+            const lastOrder = new Date(customer.lastOrderDate);
+            return lastOrder >= filterDate;
+        });
+    }
+    
+    // Sort customers
+    filtered.sort((a, b) => {
+        switch(sortBy) {
+            case 'name':
+                return a.name.localeCompare(b.name);
+            case 'phone':
+                return a.phone.localeCompare(b.phone);
+            case 'total_orders':
+                return b.totalOrders - a.totalOrders;
+            case 'total_spent':
+                return b.totalSpent - a.totalSpent;
+            case 'last_order':
+                if (a.lastOrderDate === 'N/A' && b.lastOrderDate === 'N/A') return 0;
+                if (a.lastOrderDate === 'N/A') return 1;
+                if (b.lastOrderDate === 'N/A') return -1;
+                return new Date(b.lastOrderDate) - new Date(a.lastOrderDate);
+            default:
+                return 0;
+        }
+    });
+    
+    filteredCustomers = filtered;
+    displayFilteredCustomers();
+    updateActiveFiltersCount();
+}
+
+function displayFilteredCustomers() {
+    const customerCount = document.getElementById('customerCount');
+    
+    // Hide all customer cards
+    allCustomers.forEach(customer => {
+        customer.element.style.display = 'none';
+    });
+    
+    // Show filtered customer cards
+    filteredCustomers.forEach(customer => {
+        customer.element.style.display = '';
+    });
+    
+    // Update customer count
+    customerCount.textContent = `Showing ${filteredCustomers.length} of ${allCustomers.length} customers`;
+}
+
+function updateActiveFiltersCount() {
+    const searchTerm = document.getElementById('searchInput').value;
+    const orderFilter = document.getElementById('filterOrders').value;
+    const dateFilter = document.getElementById('filterDate').value;
+    const activeFiltersCount = document.getElementById('activeFiltersCount');
+    
+    let activeCount = 0;
+    if (searchTerm) activeCount++;
+    if (orderFilter !== 'all') activeCount++;
+    if (dateFilter !== 'all') activeCount++;
+    
+    if (activeCount > 0) {
+        activeFiltersCount.textContent = `${activeCount} filter${activeCount > 1 ? 's' : ''} active`;
+        activeFiltersCount.classList.remove('hidden');
+    } else {
+        activeFiltersCount.classList.add('hidden');
+    }
+}
+
+function clearFilters() {
+    document.getElementById('searchInput').value = '';
+    document.getElementById('filterOrders').value = 'all';
+    document.getElementById('filterDate').value = 'all';
+    document.getElementById('sortSelect').value = 'name';
+    
+    filteredCustomers = [...allCustomers];
+    displayFilteredCustomers();
+    updateActiveFiltersCount();
+}
+
+// Event listeners for search and filter
+document.getElementById('searchInput').addEventListener('input', filterCustomers);
+document.getElementById('filterOrders').addEventListener('change', filterCustomers);
+document.getElementById('filterDate').addEventListener('change', filterCustomers);
+document.getElementById('sortSelect').addEventListener('change', filterCustomers);
+document.getElementById('clearFiltersBtn').addEventListener('click', clearFilters);
+
+// Event listeners are now initialized in the main DOMContentLoaded handler above
+</script>
+{% endblock %}
