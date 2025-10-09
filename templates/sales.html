@@ -681,11 +681,12 @@ function formatPhoneNumber() {
         phone = phone.substring(1);
     }
     
-    // Validate Bangladesh mobile number format (11 digits starting with 1)
-    if (phone.length === 11 && phone.startsWith('1')) {
+    // Validate Bangladesh mobile number format (10 digits starting with 1)
+    if (phone.length === 10 && phone.startsWith('1')) {
         // Store the formatted number with +88 prefix
         phoneInput.dataset.formattedPhone = '+88' + phone;
         phoneInput.value = phone; // Display without +88 in the input
+        phoneInput.classList.remove('border-red-500');
     } else if (phone.length > 0) {
         // Invalid format, show error styling
         phoneInput.classList.add('border-red-500');
@@ -708,10 +709,10 @@ function validatePhoneNumber() {
         phone = phone.substring(1);
     }
     
-    // Validate Bangladesh mobile number format
-    if (phone.length > 0 && phone.length !== 11) {
+    // Validate Bangladesh mobile number format (10 digits starting with 1)
+    if (phone.length > 0 && phone.length !== 10) {
         phoneInput.classList.add('border-red-500');
-    } else if (phone.length === 11 && !phone.startsWith('1')) {
+    } else if (phone.length === 10 && !phone.startsWith('1')) {
         phoneInput.classList.add('border-red-500');
     } else {
         phoneInput.classList.remove('border-red-500');

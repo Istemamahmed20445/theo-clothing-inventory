@@ -29,6 +29,30 @@ from reportlab.lib.enums import TA_CENTER, TA_LEFT, TA_RIGHT
 app = Flask(__name__)
 app.secret_key = 'theo_clothing_secret_key_2024'
 
+# Custom filter for WhatsApp phone number formatting
+@app.template_filter('whatsapp_phone')
+def whatsapp_phone(phone):
+    """Format phone number for WhatsApp links"""
+    if not phone:
+        return ''
+    
+    # Remove any spaces or special characters
+    phone = str(phone).replace(' ', '').replace('-', '').replace('(', '').replace(')', '')
+    
+    # Remove +88 prefix if present
+    if phone.startswith('+88'):
+        phone = phone[3:]
+    
+    # Remove leading 0 if present
+    if phone.startswith('0'):
+        phone = phone[1:]
+    
+    # Add 880 prefix for Bangladesh
+    if not phone.startswith('880'):
+        phone = '880' + phone
+    
+    return phone
+
 # Login required decorator
 def login_required(f):
     from functools import wraps
@@ -1362,17 +1386,22 @@ def delete_customer(customer_id):
     
     customer_data = customer_doc.to_dict()
     
-    # Check if customer has any sales
+    # Check if customer has any sales (for informational purposes)
     sales_ref = db.collection('sales')
     sales_query = sales_ref.where('customer_phone', '==', customer_data['phone']).get()
+    sales_count = len(sales_query)
     
-    if sales_query:
-        return jsonify({'success': False, 'error': 'Cannot delete customer with existing sales records'})
-    
-    # Delete customer
+    # Delete customer (sales records will remain intact)
     customer_ref.delete()
     
-    return jsonify({'success': True})
+    # Return success with information about remaining sales records
+    if sales_count > 0:
+        return jsonify({
+            'success': True, 
+            'message': f'Customer deleted successfully. Note: {sales_count} sales records remain in the system.'
+        })
+    else:
+        return jsonify({'success': True, 'message': 'Customer deleted successfully.'})
 
 @app.route('/api/customers')
 def api_customers():
@@ -2093,6 +2122,78 @@ def update_item_status():
         print(f"Error in update_item_status: {str(e)}")
         return jsonify({'success': False, 'error': str(e)}), 500
 
+def update_dashboard_analytics_after_deletion(deleted_sales):
+    """Update dashboard analytics after order deletion"""
+    try:
+        from datetime import datetime, timedelta
+        
+        # Calculate total amount that was deleted
+        total_deleted_amount = 0
+        for sale in deleted_sales:
+            sale_data = sale.to_dict()
+            total_deleted_amount += sale_data.get('total_price', 0)
+        
+        # Get the date of the deleted sales (use first sale's date as reference)
+        if deleted_sales:
+            first_sale_data = deleted_sales[0].to_dict()
+            sale_date = None
+            
+            # Try different date fields
+            if 'sale_date' in first_sale_data:
+                sale_date = first_sale_data['sale_date']
+            elif 'created_at' in first_sale_data:
+                sale_date = first_sale_data['created_at']
+            elif 'order_id' in first_sale_data:
+                # Extract date from order_id (format: ORDER20251009150400)
+                order_id = first_sale_data['order_id']
+                if order_id.startswith('ORDER') and len(order_id) >= 14:
+                    date_str = order_id[5:13]  # Extract YYYYMMDD
+                    try:
+                        sale_date = datetime.strptime(date_str, '%Y%m%d').date()
+                    except:
+                        sale_date = datetime.now().date()
+            
+            if not sale_date:
+                sale_date = datetime.now().date()
+            
+            # Update daily sales analytics
+            daily_sales_ref = db.collection('daily_sales')
+            daily_query = daily_sales_ref.where('date', '==', sale_date).get()
+            
+            if daily_query:
+                for daily_doc in daily_query:
+                    daily_data = daily_doc.to_dict()
+                    current_total = daily_data.get('total_amount', 0)
+                    new_total = max(0, current_total - total_deleted_amount)  # Ensure non-negative
+                    
+                    # Update the daily sales record
+                    daily_sales_ref.document(daily_doc.id).update({
+                        'total_amount': new_total,
+                        'updated_at': datetime.now()
+                    })
+            
+            # Update monthly sales analytics
+            month_start = datetime(sale_date.year, sale_date.month, 1).date()
+            monthly_sales_ref = db.collection('monthly_sales')
+            monthly_query = monthly_sales_ref.where('month_start', '==', month_start).get()
+            
+            if monthly_query:
+                for monthly_doc in monthly_query:
+                    monthly_data = monthly_doc.to_dict()
+                    current_total = monthly_data.get('total_amount', 0)
+                    new_total = max(0, current_total - total_deleted_amount)  # Ensure non-negative
+                    
+                    # Update the monthly sales record
+                    monthly_sales_ref.document(monthly_doc.id).update({
+                        'total_amount': new_total,
+                        'updated_at': datetime.now()
+                    })
+            
+            print(f"Dashboard analytics updated: Removed ৳{total_deleted_amount:.2f} from {sale_date}")
+            
+    except Exception as e:
+        print(f"Error updating dashboard analytics after deletion: {str(e)}")
+
 @app.route('/update_order_status', methods=['POST'])
 def update_order_status():
     """Update order status (pending, delivered, emergency, returned, deleted)"""
@@ -2136,8 +2237,9 @@ def update_order_status():
         # Commit all updates in one batch
         batch.commit()
         
-        # If deleting order, restore inventory quantities
+        # If deleting order, perform comprehensive deletion
         if new_status == 'deleted':
+            # Restore inventory quantities
             for sale in sales:
                 sale_data = sale.to_dict()
                 product_id = sale_data.get('product_id')
@@ -2150,6 +2252,34 @@ def update_order_status():
                         current_quantity = product_doc.to_dict().get('quantity', 0)
                         new_quantity = current_quantity + quantity
                         product_ref.update({'quantity': new_quantity})
+            
+            # Actually delete the sales records from database (not just mark as deleted)
+            delete_batch = db.batch()
+            for sale in sales:
+                sale_ref = db.collection('sales').document(sale.id)
+                delete_batch.delete(sale_ref)
+            
+            # Commit the deletion
+            delete_batch.commit()
+            
+            # Update dashboard analytics by recalculating daily/monthly sales
+            update_dashboard_analytics_after_deletion(sales)
+            
+            # Log comprehensive deletion activity
+            activity_data = {
+                'action': 'Order Completely Deleted',
+                'details': f"Order {order_id} and all related records permanently deleted from system",
+                'user_id': session['user_id'],
+                'username': session['username'],
+                'timestamp': datetime.now()
+            }
+            db.collection('activities').add(activity_data)
+            
+            return jsonify({
+                'success': True,
+                'message': f'Order {order_id} completely deleted from all systems. Dashboard analytics updated.',
+                'deleted_count': len(sales)
+            })
         
         # Log activity
         status_text = {

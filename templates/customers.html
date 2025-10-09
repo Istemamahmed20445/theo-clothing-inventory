@@ -194,7 +194,7 @@
                                 <a href="tel:{{ customer.phone }}" class="text-green-600 hover:text-green-800" title="Call">
                                     <i class="fas fa-phone"></i>
                                 </a>
-                                <a href="https://wa.me/{{ customer.phone }}" target="_blank" class="text-green-500 hover:text-green-700" title="WhatsApp">
+                                <a href="https://wa.me/{{ customer.phone|whatsapp_phone }}" target="_blank" class="text-green-500 hover:text-green-700" title="WhatsApp">
                                     <i class="fab fa-whatsapp"></i>
                                 </a>
                                 {% if customer.email %}
@@ -251,8 +251,17 @@
                 </div>
                 <div>
                     <label for="customerPhone" class="block text-sm font-medium text-gray-700">Phone Number *</label>
-                    <input type="tel" id="customerPhone" name="phone" required
-                           class="mt-1 block w-full border-gray-300 rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500 sm:text-sm">
+                    <div class="relative">
+                        <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                            <span class="text-gray-500 text-sm">+88</span>
+                        </div>
+                        <input type="tel" id="customerPhone" name="phone" required
+                               class="w-full pl-10 pr-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary"
+                               placeholder="Enter phone number (without +88)"
+                               onblur="formatPhoneNumberCustomer()"
+                               oninput="validatePhoneNumberCustomer()">
+                    </div>
+                    <p class="text-xs text-gray-500 mt-1">Phone number will be automatically formatted with +88 country code</p>
                 </div>
                 <div>
                     <label for="customerEmail" class="block text-sm font-medium text-gray-700">Email</label>
@@ -296,8 +305,17 @@
                 </div>
                 <div>
                     <label for="editCustomerPhone" class="block text-sm font-medium text-gray-700">Phone Number *</label>
-                    <input type="tel" id="editCustomerPhone" name="phone" required
-                           class="mt-1 block w-full border-gray-300 rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500 sm:text-sm">
+                    <div class="relative">
+                        <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                            <span class="text-gray-500 text-sm">+88</span>
+                        </div>
+                        <input type="tel" id="editCustomerPhone" name="phone" required
+                               class="w-full pl-10 pr-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary"
+                               placeholder="Enter phone number (without +88)"
+                               onblur="formatPhoneNumberCustomerEdit()"
+                               oninput="validatePhoneNumberCustomerEdit()">
+                    </div>
+                    <p class="text-xs text-gray-500 mt-1">Phone number will be automatically formatted with +88 country code</p>
                 </div>
                 <div>
                     <label for="editCustomerEmail" class="block text-sm font-medium text-gray-700">Email</label>
@@ -678,6 +696,12 @@ document.getElementById('addCustomerForm').addEventListener('submit', function(e
     const formData = new FormData(this);
     const data = Object.fromEntries(formData);
     
+    // Use formatted phone number if available
+    const phoneInput = document.getElementById('customerPhone');
+    if (phoneInput.dataset.formattedPhone) {
+        data.phone = phoneInput.dataset.formattedPhone;
+    }
+    
     document.getElementById('loadingModal').classList.remove('hidden');
     
     fetch('/add_customer', {
@@ -730,7 +754,16 @@ document.addEventListener('click', function(e) {
         if (customer) {
             document.getElementById('editCustomerId').value = customer.id;
             document.getElementById('editCustomerName').value = customer.name;
-            document.getElementById('editCustomerPhone').value = customer.phone;
+            
+            // Handle phone number display (remove +88 prefix for display)
+            let displayPhone = customer.phone;
+            if (displayPhone.startsWith('+88')) {
+                displayPhone = displayPhone.substring(3);
+            }
+            const phoneInput = document.getElementById('editCustomerPhone');
+            phoneInput.value = displayPhone;
+            phoneInput.dataset.formattedPhone = customer.phone;
+            
             document.getElementById('editCustomerEmail').value = customer.email || '';
             document.getElementById('editCustomerAddress').value = customer.address || '';
             
@@ -750,7 +783,7 @@ document.addEventListener('click', function(e) {
         
         console.log('Delete button clicked for customer ID:', customerId, 'Name:', customerName);
         
-        if (confirm(`Are you sure you want to delete customer "${customerName}"?`)) {
+        if (confirm(`Are you sure you want to delete customer "${customerName}"?\n\nNote: This will remove the customer from the customer list, but any existing sales records will remain in the system.`)) {
             document.getElementById('loadingModal').classList.remove('hidden');
             
             fetch(`/delete_customer/${customerId}`, {
@@ -764,10 +797,10 @@ document.addEventListener('click', function(e) {
                 document.getElementById('loadingModal').classList.add('hidden');
                 
                 if (result.success) {
-                    alert('Customer deleted successfully!');
+                    alert(result.message || 'Customer deleted successfully!');
                     location.reload();
                 } else {
-                    alert('Error: ' + result.error);
+                    alert('Error: ' + (result.error || 'Unknown error occurred'));
                 }
             })
             .catch(error => {
@@ -784,9 +817,10 @@ document.getElementById('editCustomerForm').addEventListener('submit', function(
     e.preventDefault();
     
     const customerId = document.getElementById('editCustomerId').value;
+    const phoneInput = document.getElementById('editCustomerPhone');
     const formData = {
         name: document.getElementById('editCustomerName').value,
-        phone: document.getElementById('editCustomerPhone').value,
+        phone: phoneInput.dataset.formattedPhone || phoneInput.value,
         email: document.getElementById('editCustomerEmail').value,
         address: document.getElementById('editCustomerAddress').value
     };
@@ -1344,6 +1378,113 @@ document.getElementById('filterOrders').addEventListener('change', filterCustome
 document.getElementById('filterDate').addEventListener('change', filterCustomers);
 document.getElementById('sortSelect').addEventListener('change', filterCustomers);
 document.getElementById('clearFiltersBtn').addEventListener('click', clearFilters);
+
+// Phone formatting functions for customer forms
+function formatPhoneNumberCustomer() {
+    const phoneInput = document.getElementById('customerPhone');
+    let phone = phoneInput.value.trim();
+    
+    // Remove any existing +88 or +880 prefix
+    phone = phone.replace(/^\+88/, '').replace(/^\+880/, '');
+    
+    // Remove any non-digit characters except + at the beginning
+    phone = phone.replace(/[^\d]/g, '');
+    
+    // If it starts with 0, remove it
+    if (phone.startsWith('0')) {
+        phone = phone.substring(1);
+    }
+    
+    // Validate Bangladesh mobile number format (10 digits starting with 1)
+    if (phone.length === 10 && phone.startsWith('1')) {
+        // Store the formatted number with +88 prefix
+        phoneInput.dataset.formattedPhone = '+88' + phone;
+        phoneInput.value = phone; // Display without +88 in the input
+        phoneInput.classList.remove('border-red-500');
+    } else if (phone.length > 0) {
+        // Invalid format, show error styling
+        phoneInput.classList.add('border-red-500');
+        phoneInput.dataset.formattedPhone = '';
+    } else {
+        phoneInput.classList.remove('border-red-500');
+        phoneInput.dataset.formattedPhone = '';
+    }
+}
+
+function validatePhoneNumberCustomer() {
+    const phoneInput = document.getElementById('customerPhone');
+    let phone = phoneInput.value.trim();
+    
+    // Remove any non-digit characters
+    phone = phone.replace(/[^\d]/g, '');
+    
+    // If it starts with 0, remove it
+    if (phone.startsWith('0')) {
+        phone = phone.substring(1);
+    }
+    
+    // Validate Bangladesh mobile number format (10 digits starting with 1)
+    if (phone.length > 0 && phone.length !== 10) {
+        phoneInput.classList.add('border-red-500');
+    } else if (phone.length === 10 && !phone.startsWith('1')) {
+        phoneInput.classList.add('border-red-500');
+    } else {
+        phoneInput.classList.remove('border-red-500');
+    }
+}
+
+function formatPhoneNumberCustomerEdit() {
+    const phoneInput = document.getElementById('editCustomerPhone');
+    let phone = phoneInput.value.trim();
+    
+    // Remove any existing +88 or +880 prefix
+    phone = phone.replace(/^\+88/, '').replace(/^\+880/, '');
+    
+    // Remove any non-digit characters except + at the beginning
+    phone = phone.replace(/[^\d]/g, '');
+    
+    // If it starts with 0, remove it
+    if (phone.startsWith('0')) {
+        phone = phone.substring(1);
+    }
+    
+    // Validate Bangladesh mobile number format (10 digits starting with 1)
+    if (phone.length === 10 && phone.startsWith('1')) {
+        // Store the formatted number with +88 prefix
+        phoneInput.dataset.formattedPhone = '+88' + phone;
+        phoneInput.value = phone; // Display without +88 in the input
+        phoneInput.classList.remove('border-red-500');
+    } else if (phone.length > 0) {
+        // Invalid format, show error styling
+        phoneInput.classList.add('border-red-500');
+        phoneInput.dataset.formattedPhone = '';
+    } else {
+        phoneInput.classList.remove('border-red-500');
+        phoneInput.dataset.formattedPhone = '';
+    }
+}
+
+function validatePhoneNumberCustomerEdit() {
+    const phoneInput = document.getElementById('editCustomerPhone');
+    let phone = phoneInput.value.trim();
+    
+    // Remove any non-digit characters
+    phone = phone.replace(/[^\d]/g, '');
+    
+    // If it starts with 0, remove it
+    if (phone.startsWith('0')) {
+        phone = phone.substring(1);
+    }
+    
+    // Validate Bangladesh mobile number format (10 digits starting with 1)
+    if (phone.length > 0 && phone.length !== 10) {
+        phoneInput.classList.add('border-red-500');
+    } else if (phone.length === 10 && !phone.startsWith('1')) {
+        phoneInput.classList.add('border-red-500');
+    } else {
+        phoneInput.classList.remove('border-red-500');
+    }
+}
 
 // Event listeners are now initialized in the main DOMContentLoaded handler above
 </script>
