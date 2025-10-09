@@ -1594,17 +1594,18 @@ def print_receipt(order_id):
                 f"৳{item['total_price']:.0f}"
             ])
         
-        items_table = Table(items_data, colWidths=[1.8*inch, 0.8*inch, 0.3*inch, 0.5*inch, 0.6*inch])
+        items_table = Table(items_data, colWidths=[2.0*inch, 0.8*inch, 0.3*inch, 0.5*inch, 0.6*inch])
         items_table.setStyle(TableStyle([
             ('ALIGN', (0, 0), (-1, 0), 'CENTER'),  # Header row centered
             ('ALIGN', (0, 1), (0, -1), 'LEFT'),     # Product names left-aligned
             ('ALIGN', (1, 1), (-1, -1), 'CENTER'),  # Other columns centered
+            ('VALIGN', (0, 1), (0, -1), 'TOP'),     # Vertical alignment top for product names
             ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
             ('FONTSIZE', (0, 0), (-1, -1), 7),
             ('BOTTOMPADDING', (0, 0), (-1, 0), 3),
             ('TOPPADDING', (0, 0), (-1, 0), 3),
-            ('LEFTPADDING', (0, 0), (-1, -1), 0),   # Remove left padding
-            ('RIGHTPADDING', (0, 0), (-1, -1), 0),  # Remove right padding
+            ('LEFTPADDING', (0, 1), (0, -1), 0),    # Zero left padding for product names only
+            ('RIGHTPADDING', (0, 1), (0, -1), 0),   # Zero right padding for product names only
             ('FONTSIZE', (0, 1), (0, -1), 6),
             ('FONTNAME', (0, 1), (0, -1), 'Helvetica'),
             ('FONTNAME', (1, 1), (-1, -1), 'Helvetica'),
