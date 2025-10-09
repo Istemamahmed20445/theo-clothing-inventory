@@ -1003,6 +1003,109 @@ def create_sale():
     
     return jsonify({'success': True, 'sale_id': sale_id, 'customer_id': customer_id})
 
+@app.route('/create_cart_sale', methods=['POST'])
+def create_cart_sale():
+    """Create a sale with multiple items from cart"""
+    if 'user_id' not in session:
+        return jsonify({'error': 'Not authenticated'}), 401
+    
+    if not session.get('permissions', {}).get('create_sales', False):
+        return jsonify({'error': 'Permission denied'}), 403
+    
+    data = request.get_json()
+    
+    # Create or find customer
+    customer_name = data.get('customer_name', '').strip()
+    customer_phone = data.get('customer_phone', '').strip()
+    customer_address = data.get('customer_address', '').strip()
+    items = data.get('items', [])
+    order_total = data.get('order_total', 0)
+    
+    if not customer_name or not customer_phone:
+        return jsonify({'error': 'Customer name and phone are required'}), 400
+    
+    if not items or len(items) == 0:
+        return jsonify({'error': 'Cart is empty'}), 400
+    
+    try:
+        # Check if customer exists
+        customers_ref = db.collection('customers')
+        existing_customer = customers_ref.where('phone', '==', customer_phone).get()
+        
+        if existing_customer:
+            customer_id = existing_customer[0].id
+            customer_data = existing_customer[0].to_dict()
+        else:
+            # Create new customer
+            customer_data = {
+                'name': customer_name,
+                'phone': customer_phone,
+                'address': customer_address,
+                'created_at': datetime.now(),
+                'created_by': session['user_id']
+            }
+            customer_id = db.collection('customers').add(customer_data)[1].id
+        
+        # Generate order ID
+        order_id = f"ORDER{datetime.now().strftime('%Y%m%d%H%M%S')}"
+        
+        # Create sales for each item in the cart
+        sale_ids = []
+        for item in items:
+            sale_data = {
+                'order_id': order_id,
+                'customer_id': customer_id,
+                'customer_name': customer_name,
+                'customer_phone': customer_phone,
+                'customer_address': customer_address,
+                'product_id': item.get('product_id'),
+                'product_name': item.get('product_name'),
+                'category': item.get('category'),
+                'size': item.get('size'),
+                'color': item.get('color'),
+                'quantity': int(item.get('quantity', 1)),
+                'unit_price': float(item.get('unit_price', 0)),
+                'total_price': float(item.get('item_total', 0)),
+                'sale_date': datetime.now(),
+                'created_by': session['user_id'],
+                'status': 'completed'
+            }
+            
+            # Add sale to database
+            sale_id = db.collection('sales').add(sale_data)[1].id
+            sale_ids.append(sale_id)
+            
+            # Update product quantity if product_id exists
+            if item.get('product_id'):
+                product_ref = db.collection('products').document(item.get('product_id'))
+                product_doc = product_ref.get()
+                if product_doc.exists:
+                    current_quantity = product_doc.to_dict().get('quantity', 0)
+                    new_quantity = max(0, current_quantity - int(item.get('quantity', 1)))
+                    product_ref.update({'quantity': new_quantity})
+        
+        # Log activity
+        activity_data = {
+            'action': 'Multi-Item Sale Created',
+            'details': f"Order {order_id}: {len(items)} items for {customer_name} - Total: ৳{order_total:.2f}",
+            'user_id': session['user_id'],
+            'username': session['username'],
+            'timestamp': datetime.now()
+        }
+        db.collection('activities').add(activity_data)
+        
+        return jsonify({
+            'success': True, 
+            'order_id': order_id,
+            'customer_id': customer_id,
+            'sale_ids': sale_ids,
+            'total_items': len(items),
+            'order_total': order_total
+        })
+        
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+
 @app.route('/customer_history/<search_term>')
 def customer_history(search_term):
     if 'user_id' not in session:

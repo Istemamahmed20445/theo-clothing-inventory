@@ -7,16 +7,21 @@
     <!-- Header -->
     <div class="flex justify-between items-center">
         <h1 class="text-2xl font-bold text-gray-900">Create Sale</h1>
-        <a href="{{ url_for('sales_orders') }}" class="bg-green-600 text-white px-4 py-2 rounded-lg hover:bg-green-700">
-            <i class="fas fa-receipt mr-2"></i>View Sales Orders
-        </a>
+        <div class="flex space-x-3">
+            <button onclick="clearCart()" class="bg-gray-600 text-white px-4 py-2 rounded-lg hover:bg-gray-700">
+                <i class="fas fa-trash mr-2"></i>Clear Cart
+            </button>
+            <a href="{{ url_for('sales_orders') }}" class="bg-green-600 text-white px-4 py-2 rounded-lg hover:bg-green-700">
+                <i class="fas fa-receipt mr-2"></i>View Sales Orders
+            </a>
+        </div>
     </div>
 
     <!-- Customer Information -->
     <div class="bg-white rounded-lg shadow p-6">
         <h2 class="text-lg font-semibold text-gray-900 mb-4">Customer Information</h2>
         
-        <form id="salesForm" class="space-y-4">
+        <form id="customerForm" class="space-y-4">
             <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
                 <div>
                     <label for="customerName" class="block text-sm font-medium text-gray-700 mb-2">Customer Name *</label>
@@ -54,7 +59,7 @@
 
     <!-- Product Selection -->
     <div class="bg-white rounded-lg shadow p-6">
-        <h2 class="text-lg font-semibold text-gray-900 mb-4">Product Selection</h2>
+        <h2 class="text-lg font-semibold text-gray-900 mb-4">Add Products to Cart</h2>
         
         <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
             <div>
@@ -114,27 +119,55 @@
                 <label for="quantity" class="block text-sm font-medium text-gray-700 mb-2">Quantity *</label>
                 <input type="number" id="quantity" name="quantity" min="1" value="1" required 
                        class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary"
-                       onchange="calculateTotal()">
+                       onchange="calculateItemTotal()">
             </div>
             
             <div>
                 <label for="unitPrice" class="block text-sm font-medium text-gray-700 mb-2">Unit Price (BDT)</label>
                 <input type="number" id="unitPrice" name="unit_price" step="0.01" min="0" 
                        class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary"
-                       onchange="calculateTotal()">
+                       onchange="calculateItemTotal()">
             </div>
             
             <div>
-                <label for="totalPrice" class="block text-sm font-medium text-gray-700 mb-2">Total Price (BDT)</label>
-                <input type="number" id="totalPrice" name="total_price" step="0.01" readonly 
+                <label for="itemTotal" class="block text-sm font-medium text-gray-700 mb-2">Item Total (BDT)</label>
+                <input type="number" id="itemTotal" name="item_total" step="0.01" readonly 
                        class="w-full px-3 py-2 border border-gray-300 rounded-lg bg-gray-50">
             </div>
         </div>
         
         <div class="mt-6">
-            <button type="button" onclick="createSale()" class="w-full bg-primary text-white px-6 py-3 rounded-lg hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2">
-                <i class="fas fa-shopping-cart mr-2"></i>Create Sale
+            <button type="button" onclick="addToCart()" class="w-full bg-primary text-white px-6 py-3 rounded-lg hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2">
+                <i class="fas fa-cart-plus mr-2"></i>Add to Cart
             </button>
+        </div>
+    </div>
+
+    <!-- Shopping Cart -->
+    <div class="bg-white rounded-lg shadow p-6" id="cartSection">
+        <div class="flex justify-between items-center mb-4">
+            <h2 class="text-lg font-semibold text-gray-900">Shopping Cart</h2>
+            <span id="cartCount" class="bg-blue-100 text-blue-800 text-sm font-medium px-2.5 py-0.5 rounded-full">0 items</span>
+        </div>
+        
+        <div id="cartItems" class="space-y-3">
+            <div class="text-center py-8 text-gray-500">
+                <i class="fas fa-shopping-cart text-4xl mb-2"></i>
+                <p>Your cart is empty</p>
+                <p class="text-sm">Add products to get started</p>
+            </div>
+        </div>
+        
+        <div id="cartSummary" class="mt-6 p-4 bg-gray-50 rounded-lg hidden">
+            <div class="flex justify-between items-center text-lg font-semibold">
+                <span>Total:</span>
+                <span id="cartTotal" class="text-green-600">৳0.00</span>
+            </div>
+            <div class="mt-4">
+                <button onclick="checkout()" class="w-full bg-green-600 text-white px-6 py-3 rounded-lg hover:bg-green-700 focus:outline-none focus:ring-2 focus:ring-green-500 focus:ring-offset-2">
+                    <i class="fas fa-credit-card mr-2"></i>Complete Sale
+                </button>
+            </div>
         </div>
     </div>
 </div>
@@ -143,6 +176,7 @@
 {% block scripts %}
 <script>
 let customerHistoryTimeout;
+let cart = [];
 
 function updateProductDetails() {
     const productSelect = document.getElementById('productSelect');
@@ -154,23 +188,263 @@ function updateProductDetails() {
         
         document.getElementById('unitPrice').value = sellingPrice;
         document.getElementById('quantity').max = quantity;
-        calculateTotal();
+        calculateItemTotal();
     }
 }
 
-function calculateTotal() {
+function calculateItemTotal() {
     const quantity = parseFloat(document.getElementById('quantity').value) || 0;
     const unitPrice = parseFloat(document.getElementById('unitPrice').value) || 0;
     const total = quantity * unitPrice;
     
-    document.getElementById('totalPrice').value = total.toFixed(2);
+    document.getElementById('itemTotal').value = total.toFixed(2);
 }
 
+function addToCart() {
+    const productSelect = document.getElementById('productSelect');
+    const selectedOption = productSelect.options[productSelect.selectedIndex];
+    
+    if (!selectedOption.value) {
+        alert('Please select a product');
+        return;
+    }
+    
+    const customerName = document.getElementById('customerName').value.trim();
+    const customerPhone = document.getElementById('customerPhone').value.trim();
+    
+    if (!customerName || !customerPhone) {
+        alert('Please fill in customer name and phone number first');
+        return;
+    }
+    
+    const productId = productSelect.value;
+    const productName = selectedOption.getAttribute('data-name');
+    const category = document.getElementById('categorySelect').value;
+    const size = document.getElementById('sizeSelect').value;
+    const color = document.getElementById('colorSelect').value;
+    const quantity = parseInt(document.getElementById('quantity').value);
+    const unitPrice = parseFloat(document.getElementById('unitPrice').value);
+    const itemTotal = parseFloat(document.getElementById('itemTotal').value);
+    
+    // Create cart item
+    const cartItem = {
+        id: Date.now(), // Unique ID for cart item
+        product_id: productId,
+        product_name: productName,
+        category: category,
+        size: size,
+        color: color,
+        quantity: quantity,
+        unit_price: unitPrice,
+        item_total: itemTotal
+    };
+    
+    // Add to cart
+    cart.push(cartItem);
+    
+    // Update cart display
+    updateCartDisplay();
+    
+    // Reset form
+    resetProductForm();
+    
+    // Show success message
+    showNotification('Product added to cart!', 'success');
+}
+
+function updateCartDisplay() {
+    const cartItemsDiv = document.getElementById('cartItems');
+    const cartCountSpan = document.getElementById('cartCount');
+    const cartSummaryDiv = document.getElementById('cartSummary');
+    const cartTotalSpan = document.getElementById('cartTotal');
+    
+    // Update count
+    cartCountSpan.textContent = `${cart.length} item${cart.length !== 1 ? 's' : ''}`;
+    
+    if (cart.length === 0) {
+        cartItemsDiv.innerHTML = `
+            <div class="text-center py-8 text-gray-500">
+                <i class="fas fa-shopping-cart text-4xl mb-2"></i>
+                <p>Your cart is empty</p>
+                <p class="text-sm">Add products to get started</p>
+            </div>
+        `;
+        cartSummaryDiv.classList.add('hidden');
+        return;
+    }
+    
+    // Display cart items
+    let cartHtml = '';
+    let totalAmount = 0;
+    
+    cart.forEach(item => {
+        totalAmount += item.item_total;
+        
+        cartHtml += `
+            <div class="flex items-center justify-between p-4 border border-gray-200 rounded-lg">
+                <div class="flex-1">
+                    <h4 class="font-medium text-gray-900">${item.product_name}</h4>
+                    <div class="text-sm text-gray-600 mt-1">
+                        <span class="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-gray-100 text-gray-800 mr-2">
+                            ${getCategoryName(item.category)}
+                        </span>
+                        ${item.size ? `<span class="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-blue-100 text-blue-800 mr-2">${getSizeName(item.size)}</span>` : ''}
+                        ${item.color ? `<span class="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-purple-100 text-purple-800">${getColorName(item.color)}</span>` : ''}
+                    </div>
+                    <p class="text-sm text-gray-500 mt-1">Qty: ${item.quantity} × ৳${item.unit_price.toFixed(2)}</p>
+                </div>
+                <div class="flex items-center space-x-4">
+                    <span class="font-medium text-gray-900">৳${item.item_total.toFixed(2)}</span>
+                    <button onclick="removeFromCart(${item.id})" class="text-red-600 hover:text-red-800">
+                        <i class="fas fa-trash"></i>
+                    </button>
+                </div>
+            </div>
+        `;
+    });
+    
+    cartItemsDiv.innerHTML = cartHtml;
+    cartTotalSpan.textContent = `৳${totalAmount.toFixed(2)}`;
+    cartSummaryDiv.classList.remove('hidden');
+}
+
+function removeFromCart(itemId) {
+    cart = cart.filter(item => item.id !== itemId);
+    updateCartDisplay();
+    showNotification('Item removed from cart', 'info');
+}
+
+function resetProductForm() {
+    document.getElementById('productSelect').selectedIndex = 0;
+    document.getElementById('categorySelect').selectedIndex = 0;
+    document.getElementById('sizeSelect').selectedIndex = 0;
+    document.getElementById('colorSelect').selectedIndex = 0;
+    document.getElementById('quantity').value = 1;
+    document.getElementById('unitPrice').value = '';
+    document.getElementById('itemTotal').value = '';
+}
+
+function clearCart() {
+    if (cart.length === 0) return;
+    
+    if (confirm('Are you sure you want to clear the cart?')) {
+        cart = [];
+        updateCartDisplay();
+        showNotification('Cart cleared', 'info');
+    }
+}
+
+function checkout() {
+    if (cart.length === 0) {
+        alert('Your cart is empty');
+        return;
+    }
+    
+    const customerName = document.getElementById('customerName').value.trim();
+    const customerPhone = document.getElementById('customerPhone').value.trim();
+    const customerAddress = document.getElementById('customerAddress').value.trim();
+    
+    if (!customerName || !customerPhone) {
+        alert('Please fill in customer name and phone number');
+        return;
+    }
+    
+    // Prepare order data
+    const orderData = {
+        customer_name: customerName,
+        customer_phone: customerPhone,
+        customer_address: customerAddress,
+        items: cart,
+        order_total: cart.reduce((sum, item) => sum + item.item_total, 0)
+    };
+    
+    // Create the sale
+    fetch('/create_cart_sale', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(orderData)
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            showNotification('Sale completed successfully!', 'success');
+            
+            // Reset everything
+            cart = [];
+            updateCartDisplay();
+            document.getElementById('customerForm').reset();
+            document.getElementById('customerHistory').classList.add('hidden');
+            
+            // Show order details
+            showOrderConfirmation(data.order_id);
+        } else {
+            alert('Error: ' + data.error);
+        }
+    })
+    .catch(error => {
+        console.error('Error:', error);
+        alert('An error occurred while processing the sale');
+    });
+}
+
+function showOrderConfirmation(orderId) {
+    alert(`Sale completed successfully!\nOrder ID: ${orderId}\nTotal: ৳${cart.reduce((sum, item) => sum + item.item_total, 0).toFixed(2)}`);
+}
+
+function showNotification(message, type = 'info') {
+    // Simple notification - you can enhance this later
+    const notification = document.createElement('div');
+    notification.className = `fixed top-4 right-4 p-4 rounded-lg text-white z-50 ${
+        type === 'success' ? 'bg-green-500' : 
+        type === 'error' ? 'bg-red-500' : 'bg-blue-500'
+    }`;
+    notification.textContent = message;
+    
+    document.body.appendChild(notification);
+    
+    setTimeout(() => {
+        document.body.removeChild(notification);
+    }, 3000);
+}
+
+// Helper functions to get names from IDs
+function getCategoryName(categoryId) {
+    const categorySelect = document.getElementById('categorySelect');
+    for (let option of categorySelect.options) {
+        if (option.value === categoryId) {
+            return option.textContent;
+        }
+    }
+    return 'Unknown';
+}
+
+function getSizeName(sizeId) {
+    const sizeSelect = document.getElementById('sizeSelect');
+    for (let option of sizeSelect.options) {
+        if (option.value === sizeId) {
+            return option.textContent;
+        }
+    }
+    return 'Unknown';
+}
+
+function getColorName(colorId) {
+    const colorSelect = document.getElementById('colorSelect');
+    for (let option of colorSelect.options) {
+        if (option.value === colorId) {
+            return option.textContent;
+        }
+    }
+    return 'Unknown';
+}
+
+// Customer history functions (keeping existing functionality)
 function checkCustomerHistory() {
     const name = document.getElementById('customerName').value.trim();
     const phone = document.getElementById('customerPhone').value.trim();
     
-    // Check by phone first, then by name if phone is empty
     const searchValue = phone || name;
     
     if (!searchValue) {
@@ -178,20 +452,16 @@ function checkCustomerHistory() {
         return;
     }
     
-    // Clear previous timeout
     if (customerHistoryTimeout) {
         clearTimeout(customerHistoryTimeout);
     }
     
-    // Debounce the API call
     customerHistoryTimeout = setTimeout(() => {
-        // Try phone first, then name
         const searchPhone = phone || name;
         fetch(`/customer_history/${encodeURIComponent(searchPhone)}`)
             .then(response => response.json())
             .then(data => {
                 if (data.error && phone && name) {
-                    // If phone search failed and we have both name and phone, try searching by name
                     return fetch(`/customer_history/${encodeURIComponent(name)}`);
                 } else if (data.error) {
                     document.getElementById('customerHistory').classList.add('hidden');
@@ -265,87 +535,8 @@ function displayCustomerHistory(data) {
     }
 }
 
-function createSale() {
-    // Get form data directly from DOM elements
-    const customerName = document.getElementById('customerName').value.trim();
-    const customerPhone = document.getElementById('customerPhone').value.trim();
-    const customerAddress = document.getElementById('customerAddress').value.trim();
-    
-    const productSelect = document.getElementById('productSelect');
-    const selectedOption = productSelect.options[productSelect.selectedIndex];
-    const productId = productSelect.value;
-    const productName = selectedOption.getAttribute('data-name');
-    
-    const category = document.getElementById('categorySelect').value;
-    const size = document.getElementById('sizeSelect').value;
-    const color = document.getElementById('colorSelect').value;
-    const quantity = document.getElementById('quantity').value;
-    const unitPrice = document.getElementById('unitPrice').value;
-    const totalPrice = document.getElementById('totalPrice').value;
-    
-    const saleData = {
-        customer_name: customerName,
-        customer_phone: customerPhone,
-        customer_address: customerAddress,
-        product_id: productId,
-        product_name: productName,
-        category: category,
-        size: size,
-        color: color,
-        quantity: quantity,
-        unit_price: unitPrice,
-        total_price: totalPrice
-    };
-    
-    // Debug: Log the sale data
-    console.log('Sale Data:', saleData);
-    
-    // Validate required fields
-    if (!saleData.customer_name || !saleData.customer_phone || !saleData.product_id) {
-        console.log('Validation failed:', {
-            customer_name: saleData.customer_name,
-            customer_phone: saleData.customer_phone,
-            product_id: saleData.product_id
-        });
-        alert('Please fill in all required fields');
-        return;
-    }
-    
-    fetch('/create_sale', {
-        method: 'POST',
-        headers: {
-            'Content-Type': 'application/json',
-        },
-        body: JSON.stringify(saleData)
-    })
-    .then(response => response.json())
-    .then(data => {
-        if (data.success) {
-            alert('Sale created successfully!');
-            // Reset form
-            document.getElementById('customerName').value = '';
-            document.getElementById('customerPhone').value = '';
-            document.getElementById('customerAddress').value = '';
-            document.getElementById('productSelect').selectedIndex = 0;
-            document.getElementById('categorySelect').selectedIndex = 0;
-            document.getElementById('sizeSelect').selectedIndex = 0;
-            document.getElementById('colorSelect').selectedIndex = 0;
-            document.getElementById('quantity').value = 1;
-            document.getElementById('unitPrice').value = '';
-            document.getElementById('totalPrice').value = '';
-            document.getElementById('customerHistory').classList.add('hidden');
-        } else {
-            alert('Error: ' + data.error);
-        }
-    })
-    .catch(error => {
-        console.error('Error:', error);
-        alert('An error occurred while creating the sale');
-    });
-}
-
-// Auto-calculate total when values change
-document.getElementById('quantity').addEventListener('input', calculateTotal);
-document.getElementById('unitPrice').addEventListener('input', calculateTotal);
+// Auto-calculate item total when values change
+document.getElementById('quantity').addEventListener('input', calculateItemTotal);
+document.getElementById('unitPrice').addEventListener('input', calculateItemTotal);
 </script>
 {% endblock %}
