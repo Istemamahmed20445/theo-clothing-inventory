@@ -2002,7 +2002,7 @@ def export_delivery_route():
             sale_data = doc.to_dict()
             
             # Only include delivered orders
-            if sale_data.get('status') == 'delivered':
+            if sale_data.get('order_status') == 'delivered':
                 # Extract date from order_id as primary method
                 order_id = sale_data.get('order_id', '')
                 delivery_date = None
@@ -2920,7 +2920,7 @@ def export_delivery_excel():
             sale_data['id'] = doc.id
             
             # Only include delivered orders
-            if sale_data.get('status') == 'delivered':
+            if sale_data.get('order_status') == 'delivered':
                 # Try to get delivery date from various fields
                 delivery_date = None
                 
