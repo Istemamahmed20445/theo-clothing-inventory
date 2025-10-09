@@ -2479,38 +2479,43 @@ def export_production_excel():
         start_dt = datetime.strptime(start_date, '%Y-%m-%d')
         end_dt = datetime.strptime(end_date, '%Y-%m-%d')
         
-        # Query products sent for sale within date range
-        products_ref = db.collection('products')
-        products = []
+        # Query sales records (sold items) within date range
+        sales_ref = db.collection('sales')
+        sold_items = []
         
-        for doc in products_ref.stream():
-            product_data = doc.to_dict()
-            product_data['id'] = doc.id
+        # Get all sales records
+        sales_query = sales_ref.stream()
+        
+        for doc in sales_query:
+            sale_data = doc.to_dict()
+            sale_data['id'] = doc.id
             
-            # Check if product was created within date range
-            if 'created_at' in product_data:
-                created_at = product_data['created_at']
-                if isinstance(created_at, str):
-                    created_at = datetime.fromisoformat(created_at.replace('Z', '+00:00'))
-                elif hasattr(created_at, 'timestamp'):
-                    created_at = datetime.fromtimestamp(created_at.timestamp())
+            # Check if sale was made within date range
+            if 'created_at' in sale_data:
+                sold_at = sale_data['created_at']
+                if isinstance(sold_at, str):
+                    sold_at = datetime.fromisoformat(sold_at.replace('Z', '+00:00'))
+                elif hasattr(sold_at, 'timestamp'):
+                    sold_at = datetime.fromtimestamp(sold_at.timestamp())
                 
-                if start_dt <= created_at <= end_dt:
-                    # Get category, size, and color names
-                    category_name = get_name_from_id('categories', product_data.get('category'))
-                    size_name = get_name_from_id('sizes', product_data.get('size'))
-                    color_name = get_name_from_id('colors', product_data.get('color'))
+                if start_dt <= sold_at <= end_dt:
+                    # Get product details
+                    product_name = sale_data.get('product_name', '')
+                    size_name = get_name_from_id('sizes', sale_data.get('size'))
+                    color_name = get_name_from_id('colors', sale_data.get('color'))
                     
-                    products.append({
-                        'Product Name': product_data.get('name', ''),
+                    sold_items.append({
+                        'Product Name': product_name,
                         'Size': size_name,
                         'Color': color_name,
-                        'Quantity': product_data.get('quantity', 0),
-                        'Date Sent': created_at.strftime('%Y-%m-%d')
+                        'Quantity Sold': sale_data.get('quantity', 0),
+                        'Date Sold': sold_at.strftime('%Y-%m-%d'),
+                        'Customer': sale_data.get('customer_name', ''),
+                        'Order ID': sale_data.get('order_id', '')
                     })
         
         # Create DataFrame
-        df = pd.DataFrame(products)
+        df = pd.DataFrame(sold_items)
         
         # Create Excel file in memory
         output = BytesIO()
@@ -2577,41 +2582,43 @@ def export_delivery_excel():
         delivered_orders = []
         
         # Get all sales records
-        sales_query = sales_ref.where(filter=FieldFilter('status', '==', 'delivered')).stream()
+        sales_query = sales_ref.stream()
         
         for doc in sales_query:
             sale_data = doc.to_dict()
             sale_data['id'] = doc.id
             
-            # Check if order was delivered within date range
-            if 'status_updated_at' in sale_data:
-                delivered_at = sale_data['status_updated_at']
-                if isinstance(delivered_at, str):
-                    delivered_at = datetime.fromisoformat(delivered_at.replace('Z', '+00:00'))
-                elif hasattr(delivered_at, 'timestamp'):
-                    delivered_at = datetime.fromtimestamp(delivered_at.timestamp())
-                
-                if start_dt <= delivered_at <= end_dt:
-                    # Get product details
-                    product_name = sale_data.get('product_name', '')
-                    size_name = get_name_from_id('sizes', sale_data.get('size'))
-                    color_name = get_name_from_id('colors', sale_data.get('color'))
+            # Only include delivered orders
+            if sale_data.get('status') == 'delivered':
+                # Check if order was delivered within date range
+                if 'status_updated_at' in sale_data:
+                    delivered_at = sale_data['status_updated_at']
+                    if isinstance(delivered_at, str):
+                        delivered_at = datetime.fromisoformat(delivered_at.replace('Z', '+00:00'))
+                    elif hasattr(delivered_at, 'timestamp'):
+                        delivered_at = datetime.fromtimestamp(delivered_at.timestamp())
                     
-                    # Determine delivery type
-                    delivery_option = sale_data.get('delivery_option', 'no_delivery')
-                    delivery_type = 'Inside Dhaka' if delivery_option == 'inside_dhaka' else 'Outside Dhaka' if delivery_option == 'outside_dhaka' else 'Pickup'
-                    
-                    delivered_orders.append({
-                        'Customer Name': sale_data.get('customer_name', ''),
-                        'Phone': sale_data.get('customer_phone', ''),
-                        'Address': sale_data.get('customer_address', ''),
-                        'Delivery Type': delivery_type,
-                        'Product': f"{product_name} ({size_name}, {color_name})",
-                        'Quantity': sale_data.get('quantity', 0),
-                        'Order Date': sale_data.get('created_at', '').strftime('%Y-%m-%d') if hasattr(sale_data.get('created_at'), 'strftime') else str(sale_data.get('created_at', '')),
-                        'Delivered Date': delivered_at.strftime('%Y-%m-%d'),
-                        'Total Amount': sale_data.get('total_price', 0)
-                    })
+                    if start_dt <= delivered_at <= end_dt:
+                        # Get product details
+                        product_name = sale_data.get('product_name', '')
+                        size_name = get_name_from_id('sizes', sale_data.get('size'))
+                        color_name = get_name_from_id('colors', sale_data.get('color'))
+                        
+                        # Determine delivery type
+                        delivery_option = sale_data.get('delivery_option', 'no_delivery')
+                        delivery_type = 'Inside Dhaka' if delivery_option == 'inside_dhaka' else 'Outside Dhaka' if delivery_option == 'outside_dhaka' else 'Pickup'
+                        
+                        delivered_orders.append({
+                            'Customer Name': sale_data.get('customer_name', ''),
+                            'Phone': sale_data.get('customer_phone', ''),
+                            'Address': sale_data.get('customer_address', ''),
+                            'Delivery Type': delivery_type,
+                            'Product': f"{product_name} ({size_name}, {color_name})",
+                            'Quantity': sale_data.get('quantity', 0),
+                            'Order Date': sale_data.get('created_at', '').strftime('%Y-%m-%d') if hasattr(sale_data.get('created_at'), 'strftime') else str(sale_data.get('created_at', '')),
+                            'Delivered Date': delivered_at.strftime('%Y-%m-%d'),
+                            'Total Amount': sale_data.get('total_price', 0)
+                        })
         
         # Create DataFrame
         df = pd.DataFrame(delivered_orders)
