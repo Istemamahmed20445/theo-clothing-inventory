@@ -173,19 +173,24 @@
                                             </td>
                                             <td class="px-4 py-3">
                                                 <div class="flex flex-wrap gap-1">
-                                                    {% if item.category %}
+                                                    {% if item.category_name %}
                                                     <span class="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-gray-100 text-gray-800">
-                                                        {{ item.category }}
+                                                        <i class="fas fa-tag mr-1"></i>{{ item.category_name }}
                                                     </span>
                                                     {% endif %}
-                                                    {% if item.size %}
+                                                    {% if item.size_name %}
                                                     <span class="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-blue-100 text-blue-800">
-                                                        {{ item.size }}
+                                                        <i class="fas fa-ruler mr-1"></i>{{ item.size_name }}
                                                     </span>
                                                     {% endif %}
-                                                    {% if item.color %}
+                                                    {% if item.color_name %}
                                                     <span class="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-purple-100 text-purple-800">
-                                                        {{ item.color }}
+                                                        <i class="fas fa-palette mr-1"></i>{{ item.color_name }}
+                                                    </span>
+                                                    {% endif %}
+                                                    {% if not item.category_name and not item.size_name and not item.color_name %}
+                                                    <span class="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-gray-100 text-gray-500">
+                                                        <i class="fas fa-info-circle mr-1"></i>No details available
                                                     </span>
                                                     {% endif %}
                                                 </div>

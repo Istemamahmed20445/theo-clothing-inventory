@@ -1209,13 +1209,35 @@ def sales_orders():
                 'order_total': 0
             }
         
-        # Add item to order
+        # Helper function to get name from ID
+        def get_name_from_id(collection_name, item_id):
+            if not item_id:
+                return ''
+            try:
+                ref = db.collection(collection_name).document(item_id)
+                doc = ref.get()
+                if doc.exists:
+                    return doc.to_dict().get('name', 'Unknown')
+                else:
+                    return 'Unknown'
+            except:
+                return 'Unknown'
+        
+        # Get category, size, and color names from IDs
+        category_name = get_name_from_id('categories', sale_data.get('category'))
+        size_name = get_name_from_id('sizes', sale_data.get('size'))
+        color_name = get_name_from_id('colors', sale_data.get('color'))
+        
+        # Add item to order with resolved names
         orders[order_id]['order_items'].append({
             'id': sale.id,
             'product_name': sale_data.get('product_name', 'Unknown'),
-            'category': sale_data.get('category', ''),
-            'size': sale_data.get('size', ''),
-            'color': sale_data.get('color', ''),
+            'category_id': sale_data.get('category', ''),
+            'category_name': category_name,
+            'size_id': sale_data.get('size', ''),
+            'size_name': size_name,
+            'color_id': sale_data.get('color', ''),
+            'color_name': color_name,
             'quantity': sale_data.get('quantity', 1),
             'unit_price': sale_data.get('unit_price', 0),
             'total_price': sale_data.get('total_price', 0)
