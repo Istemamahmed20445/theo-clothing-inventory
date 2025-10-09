@@ -366,7 +366,7 @@ document.getElementById('editOrderForm').addEventListener('submit', function(e) 
 });
 
 // Product management functions
-let itemCounter = {{ order.order_items|count }};
+let itemCounter = parseInt('{{ order.order_items|count|default(0) }}') || 0;
 
 function updateItemTotal(itemId) {
     const row = document.querySelector(`tr[data-item-id="${itemId}"]`);

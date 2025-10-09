@@ -8,9 +8,9 @@
     <div class="flex justify-between items-center">
         <h1 class="text-2xl font-bold text-gray-900">Sales Orders</h1>
         <div class="flex items-center space-x-4">
-            <a href="{{ url_for('sales') }}" class="bg-primary text-white px-4 py-2 rounded-lg hover:bg-blue-700">
+        <a href="{{ url_for('sales') }}" class="bg-primary text-white px-4 py-2 rounded-lg hover:bg-blue-700">
                 <i class="fas fa-plus mr-2"></i>Create Sale
-            </a>
+        </a>
         </div>
     </div>
 
@@ -19,7 +19,7 @@
         <form method="GET" class="space-y-4">
             <div class="flex flex-col lg:flex-row lg:items-end lg:space-x-4 space-y-4 lg:space-y-0">
                 <!-- Date Filter -->
-                <div>
+            <div>
                     <label for="date" class="block text-sm font-medium text-gray-700 mb-2">Select Date</label>
                     <div class="flex">
                         <input type="date" id="date" name="date" value="{{ selected_date }}" 
@@ -178,8 +178,8 @@
                             </div>
                         </div>
                     </div>
-                </div>
-                
+        </div>
+        
                 <!-- Order Details (Collapsible) -->
                 <div class="order-details hidden bg-gray-50 border-t border-gray-200" id="details-{{ order.order_id }}">
                     <div class="p-6">
@@ -194,7 +194,7 @@
                                         <label class="text-sm font-medium text-gray-700">Name:</label>
                                         <p class="text-sm text-gray-900">{{ order.customer_name }}</p>
                                     </div>
-                                    <div>
+                            <div>
                                         <label class="text-sm font-medium text-gray-700">Phone:</label>
                                         <p class="text-sm text-gray-900">{{ order.customer_phone }}</p>
                                     </div>
@@ -242,7 +242,7 @@
                                         <tr class="hover:bg-gray-50">
                                             <td class="px-4 py-3">
                                                 <div class="text-sm font-medium text-gray-900">{{ item.product_name }}</div>
-                                            </td>
+                        </td>
                                             <td class="px-4 py-3">
                                                 <div class="flex flex-wrap gap-1">
                                                     {% if item.category_name %}
@@ -258,28 +258,28 @@
                                                     {% if item.color_name %}
                                                     <span class="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-purple-100 text-purple-800">
                                                         <i class="fas fa-palette mr-1"></i>{{ item.color_name }}
-                                                    </span>
-                                                    {% endif %}
+                                </span>
+                                {% endif %}
                                                     {% if not item.category_name and not item.size_name and not item.color_name %}
                                                     <span class="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-gray-100 text-gray-500">
                                                         <i class="fas fa-info-circle mr-1"></i>No details available
-                                                    </span>
-                                                    {% endif %}
-                                                </div>
-                                            </td>
+                                </span>
+                                {% endif %}
+                            </div>
+                        </td>
                                             <td class="px-4 py-3 text-sm text-gray-900">
                                                 {{ item.quantity }}
-                                            </td>
+                        </td>
                                             <td class="px-4 py-3 text-sm text-gray-900">
                                                 ৳{{ "%.2f"|format(item.unit_price) }}
-                                            </td>
+                        </td>
                                             <td class="px-4 py-3 text-sm font-medium text-gray-900">
                                                 ৳{{ "%.2f"|format(item.total_price) }}
-                                            </td>
-                                        </tr>
-                                        {% endfor %}
-                                    </tbody>
-                                </table>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
                             </div>
                         </div>
                         
@@ -488,8 +488,8 @@ function updateOrderStatus(orderId, status) {
 }
 
 function printReceipt(orderId) {
-    // Open PDF receipt in new tab
-    window.open(`/print_receipt/${orderId}`, '_blank');
+    // Show preview modal first
+    showReceiptPreview(orderId);
 }
 
 function editOrder(orderId) {
@@ -690,6 +690,119 @@ function hideLoadingState(orderId) {
     // So we don't need to do anything here as the UI is already updated
 }
 
+function showReceiptPreview(orderId) {
+    // Show loading state
+    document.getElementById('receiptPreviewModal').classList.remove('hidden');
+    document.getElementById('receiptPreviewContent').innerHTML = '<div class="text-center py-8"><i class="fas fa-spinner fa-spin text-2xl text-blue-600"></i><p class="mt-2">Loading receipt...</p></div>';
+    
+    // Fetch order details
+    fetch(`/get_order_details/${orderId}`)
+        .then(response => response.json())
+        .then(data => {
+            if (data.success) {
+                displayReceiptPreview(data.order);
+            } else {
+                document.getElementById('receiptPreviewContent').innerHTML = '<div class="text-center py-8 text-red-600">Error loading order details</div>';
+            }
+        })
+        .catch(error => {
+            console.error('Error:', error);
+            document.getElementById('receiptPreviewContent').innerHTML = '<div class="text-center py-8 text-red-600">Error loading order details</div>';
+        });
+}
+
+function displayReceiptPreview(order) {
+    // Set order ID for download button
+    document.getElementById('downloadReceiptBtn').dataset.orderId = order.order_id;
+    
+    const receiptHtml = `
+        <div class="bg-white p-6 rounded-lg shadow-lg max-w-md mx-auto">
+            <!-- Header -->
+            <div class="text-center border-b pb-4 mb-4">
+                <h2 class="text-2xl font-bold text-gray-900">THEO CLOTHING</h2>
+                <p class="text-sm text-gray-600">Inventory System</p>
+                <p class="text-xs text-gray-500 mt-1">Order ID: ${order.order_id}</p>
+            </div>
+            
+            <!-- Customer Details -->
+            <div class="mb-4">
+                <h3 class="font-semibold text-gray-900 mb-2">Customer Details:</h3>
+                <div class="text-sm text-gray-700">
+                    <p><strong>Name:</strong> ${order.customer_name}</p>
+                    <p><strong>Phone:</strong> ${order.customer_phone}</p>
+                    ${order.customer_address ? `<p><strong>Address:</strong> ${order.customer_address}</p>` : ''}
+                </div>
+            </div>
+            
+            <!-- Order Items -->
+            <div class="mb-4">
+                <h3 class="font-semibold text-gray-900 mb-2">Order Items:</h3>
+                <div class="space-y-2">
+                    ${order.order_items.map(item => `
+                        <div class="flex justify-between text-sm">
+                            <span>${item.product_name} x${item.quantity}</span>
+                            <span>৳${parseFloat(item.total_price).toFixed(2)}</span>
+                        </div>
+                    `).join('')}
+                </div>
+            </div>
+            
+            <!-- Pricing Summary -->
+            <div class="border-t pt-4">
+                <div class="space-y-1 text-sm">
+                    <div class="flex justify-between">
+                        <span>Subtotal:</span>
+                        <span>৳${parseFloat(order.subtotal).toFixed(2)}</span>
+                    </div>
+                    ${order.delivery_charge > 0 ? `
+                    <div class="flex justify-between">
+                        <span>Delivery:</span>
+                        <span>৳${parseFloat(order.delivery_charge).toFixed(2)}</span>
+                    </div>
+                    ` : ''}
+                    <div class="flex justify-between font-semibold border-t pt-1">
+                        <span>Grand Total:</span>
+                        <span>৳${parseFloat(order.order_total).toFixed(2)}</span>
+                    </div>
+                    ${order.advance_payment > 0 ? `
+                    <div class="flex justify-between text-blue-600">
+                        <span>Advance Payment:</span>
+                        <span>৳${parseFloat(order.advance_payment).toFixed(2)}</span>
+                    </div>
+                    <div class="flex justify-between font-bold text-green-600 border-t pt-1">
+                        <span>Remaining Amount:</span>
+                        <span>৳${parseFloat(order.remaining_amount).toFixed(2)}</span>
+                    </div>
+                    ` : ''}
+                </div>
+            </div>
+            
+            <!-- Order Note -->
+            ${order.order_note ? `
+            <div class="mt-4 pt-4 border-t">
+                <h3 class="font-semibold text-gray-900 mb-1">Note:</h3>
+                <p class="text-sm text-gray-700">${order.order_note}</p>
+            </div>
+            ` : ''}
+            
+            <!-- Date -->
+            <div class="text-center mt-4 pt-4 border-t">
+                <p class="text-xs text-gray-500">Date: ${new Date(order.sale_date?.toDate?.() || order.sale_date).toLocaleDateString()}</p>
+            </div>
+        </div>
+    `;
+    
+    document.getElementById('receiptPreviewContent').innerHTML = receiptHtml;
+}
+
+function downloadReceiptPDF(orderId) {
+    // Close preview modal
+    document.getElementById('receiptPreviewModal').classList.add('hidden');
+    
+    // Open PDF in new tab
+    window.open(`/print_receipt/${orderId}`, '_blank');
+}
+
 // Auto-expand first order for better UX
 document.addEventListener('DOMContentLoaded', function() {
     const firstOrder = document.querySelector('.order-accordion');
@@ -699,4 +812,37 @@ document.addEventListener('DOMContentLoaded', function() {
     }
 });
 </script>
+
+<!-- Receipt Preview Modal -->
+<div id="receiptPreviewModal" class="fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full hidden z-50">
+    <div class="relative top-20 mx-auto p-5 border w-full max-w-lg shadow-lg rounded-md bg-white">
+        <div class="mt-3">
+            <!-- Modal Header -->
+            <div class="flex items-center justify-between mb-4">
+                <h3 class="text-lg font-medium text-gray-900">Receipt Preview</h3>
+                <button onclick="document.getElementById('receiptPreviewModal').classList.add('hidden')" 
+                        class="text-gray-400 hover:text-gray-600">
+                    <i class="fas fa-times text-xl"></i>
+                </button>
+            </div>
+            
+            <!-- Receipt Content -->
+            <div id="receiptPreviewContent" class="max-h-96 overflow-y-auto">
+                <!-- Content will be loaded here -->
+            </div>
+            
+            <!-- Modal Actions -->
+            <div class="flex justify-end space-x-3 mt-6 pt-4 border-t">
+                <button onclick="document.getElementById('receiptPreviewModal').classList.add('hidden')" 
+                        class="px-4 py-2 border border-gray-300 text-sm font-medium rounded-md text-gray-700 bg-white hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500">
+                    Cancel
+                </button>
+                <button id="downloadReceiptBtn" onclick="downloadReceiptPDF(this.dataset.orderId)" 
+                        class="px-4 py-2 border border-transparent text-sm font-medium rounded-md text-white bg-blue-600 hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500">
+                    <i class="fas fa-download mr-2"></i>Download PDF
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
 {% endblock %}

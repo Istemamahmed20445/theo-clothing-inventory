@@ -1330,17 +1330,19 @@ def print_receipt(order_id):
         
         order = orders[order_id]
         
-        # Generate PDF
+        # Generate PDF (1/3 A4 size)
         buffer = BytesIO()
-        doc = SimpleDocTemplate(buffer, pagesize=A4, rightMargin=72, leftMargin=72, topMargin=72, bottomMargin=18)
+        # Custom page size: 1/3 of A4 width, full height
+        custom_page_size = (A4[0] / 3, A4[1])  # Width = A4 width / 3, Height = A4 height
+        doc = SimpleDocTemplate(buffer, pagesize=custom_page_size, rightMargin=20, leftMargin=20, topMargin=30, bottomMargin=20)
         
         # Styles
         styles = getSampleStyleSheet()
         title_style = ParagraphStyle(
             'CustomTitle',
             parent=styles['Heading1'],
-            fontSize=24,
-            spaceAfter=30,
+            fontSize=16,
+            spaceAfter=15,
             alignment=TA_CENTER,
             textColor=colors.darkblue
         )
@@ -1348,8 +1350,8 @@ def print_receipt(order_id):
         heading_style = ParagraphStyle(
             'CustomHeading',
             parent=styles['Heading2'],
-            fontSize=14,
-            spaceAfter=12,
+            fontSize=10,
+            spaceAfter=6,
             alignment=TA_LEFT,
             textColor=colors.darkblue
         )
@@ -1357,7 +1359,7 @@ def print_receipt(order_id):
         normal_style = ParagraphStyle(
             'CustomNormal',
             parent=styles['Normal'],
-            fontSize=10,
+            fontSize=8,
             spaceAfter=6,
             alignment=TA_LEFT
         )
@@ -1588,6 +1590,78 @@ def edit_order(order_id):
     except Exception as e:
         flash(f'Error loading order: {str(e)}', 'error')
         return redirect(url_for('sales_orders'))
+
+@app.route('/get_order_details/<order_id>')
+def get_order_details(order_id):
+    """Get order details for receipt preview"""
+    if 'user_id' not in session:
+        return jsonify({'error': 'Not authenticated'}), 401
+    
+    if not session.get('permissions', {}).get('view_sales_orders', False):
+        return jsonify({'error': 'Permission denied'}), 403
+    
+    try:
+        # Get order data
+        sales_ref = db.collection('sales')
+        sales_query = sales_ref.where(filter=FieldFilter('order_id', '==', order_id))
+        sales = list(sales_query.stream())
+        
+        if not sales:
+            return jsonify({'error': 'Order not found'}), 404
+        
+        # Group sales by order_id (same as sales_orders route)
+        orders = {}
+        for sale in sales:
+            sale_data = sale.to_dict()
+            order_id_key = sale_data.get('order_id', f"single_{sale.id}")
+            
+            if order_id_key not in orders:
+                orders[order_id_key] = {
+                    'order_id': order_id_key,
+                    'customer_name': sale_data.get('customer_name', 'Unknown'),
+                    'customer_phone': sale_data.get('customer_phone', ''),
+                    'customer_address': sale_data.get('customer_address', ''),
+                    'order_note': sale_data.get('order_note', ''),
+                    'delivery_option': sale_data.get('delivery_option', 'no_delivery'),
+                    'delivery_charge': sale_data.get('delivery_charge', 0),
+                    'advance_payment': sale_data.get('advance_payment', 0),
+                    'remaining_amount': sale_data.get('remaining_amount', 0),
+                    'subtotal': sale_data.get('subtotal', 0),
+                    'sale_date': sale_data.get('sale_date'),
+                    'order_status': sale_data.get('order_status', 'pending'),
+                    'order_items': [],
+                    'order_total': 0
+                }
+            
+            # Add item to order
+            orders[order_id_key]['order_items'].append({
+                'id': sale.id,
+                'product_name': sale_data.get('product_name', 'Unknown'),
+                'product_id': sale_data.get('product_id', ''),
+                'category': sale_data.get('category', ''),
+                'size': sale_data.get('size', ''),
+                'color': sale_data.get('color', ''),
+                'quantity': sale_data.get('quantity', 1),
+                'unit_price': sale_data.get('unit_price', 0),
+                'total_price': sale_data.get('total_price', 0)
+            })
+            
+            # Update order total
+            orders[order_id_key]['order_total'] += sale_data.get('total_price', 0)
+        
+        # Add delivery charge to order total
+        for order_id_key, order_data in orders.items():
+            order_data['order_total'] += order_data.get('delivery_charge', 0)
+        
+        order = orders[order_id]
+        
+        return jsonify({
+            'success': True,
+            'order': order
+        })
+        
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
 
 @app.route('/update_order', methods=['POST'])
 def update_order():
