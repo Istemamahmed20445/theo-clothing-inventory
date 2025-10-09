@@ -1575,6 +1575,9 @@ def print_receipt(order_id):
         # Product Details Table
         items_data = [['Item', 'Size/Color', 'Qty', 'Price', 'Total']]
         for item in order['order_items']:
+            # Debug: Print item data
+            print(f"DEBUG: Item data: {item}")
+            
             # Get size and color names if available
             size_color = ""
             if item.get('size_name') and item.get('color_name'):
@@ -1586,8 +1589,12 @@ def print_receipt(order_id):
             else:
                 size_color = "N/A"
             
+            # Ensure product_name exists
+            product_name = item.get('product_name', 'Unknown Product')
+            print(f"DEBUG: Product name: '{product_name}'")
+            
             items_data.append([
-                item['product_name'],
+                product_name,
                 size_color,
                 str(item['quantity']),
                 f"৳{item['unit_price']:.0f}",
