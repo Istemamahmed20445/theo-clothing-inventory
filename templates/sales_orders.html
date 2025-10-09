@@ -108,7 +108,11 @@
                                         
                                         <div class="text-right">
                                             <div class="text-lg font-bold text-green-600">
-                                                ৳{{ "%.2f"|format(order.order_total) }}
+                                                {% if order.advance_payment and order.advance_payment > 0 %}
+                                                    ৳{{ "%.2f"|format(order.remaining_amount) }}
+                                                {% else %}
+                                                    ৳{{ "%.2f"|format(order.order_total) }}
+                                                {% endif %}
                                             </div>
                                             <div class="text-sm text-gray-500">
                                                 {{ order.order_items|count }} item{{ 's' if order.order_items|count != 1 else '' }}
