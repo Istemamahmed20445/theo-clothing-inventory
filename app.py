@@ -1018,7 +1018,10 @@ def create_cart_sale():
     customer_name = data.get('customer_name', '').strip()
     customer_phone = data.get('customer_phone', '').strip()
     customer_address = data.get('customer_address', '').strip()
+    delivery_option = data.get('delivery_option', 'no_delivery')
+    delivery_charge = float(data.get('delivery_charge', 0))
     items = data.get('items', [])
+    subtotal = data.get('subtotal', 0)
     order_total = data.get('order_total', 0)
     
     if not customer_name or not customer_phone:
@@ -1058,6 +1061,9 @@ def create_cart_sale():
                 'customer_name': customer_name,
                 'customer_phone': customer_phone,
                 'customer_address': customer_address,
+                'delivery_option': delivery_option,
+                'delivery_charge': delivery_charge,
+                'subtotal': float(subtotal),
                 'product_id': item.get('product_id'),
                 'product_name': item.get('product_name'),
                 'category': item.get('category'),
@@ -1085,9 +1091,10 @@ def create_cart_sale():
                     product_ref.update({'quantity': new_quantity})
         
         # Log activity
+        delivery_text = f" (Delivery: {delivery_option.replace('_', ' ').title()})" if delivery_charge > 0 else " (Pickup)"
         activity_data = {
             'action': 'Multi-Item Sale Created',
-            'details': f"Order {order_id}: {len(items)} items for {customer_name} - Total: ৳{order_total:.2f}",
+            'details': f"Order {order_id}: {len(items)} items for {customer_name} - Subtotal: ৳{subtotal:.2f}, Delivery: ৳{delivery_charge:.2f}, Total: ৳{order_total:.2f}{delivery_text}",
             'user_id': session['user_id'],
             'username': session['username'],
             'timestamp': datetime.now()
