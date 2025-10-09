@@ -1178,13 +1178,20 @@ def sales_orders():
     date_filter = request.args.get('date', datetime.now().strftime('%Y-%m-%d'))
     search_query = request.args.get('search', '').strip()
     
-    # Get sales for the selected date
+    # Get sales - if searching, get all sales; otherwise filter by date
     sales_ref = db.collection('sales')
-    start_date = datetime.strptime(date_filter, '%Y-%m-%d')
-    end_date = datetime(start_date.year, start_date.month, start_date.day, 23, 59, 59)
     
-    sales_query = sales_ref.where('sale_date', '>=', start_date).where('sale_date', '<=', end_date).order_by('sale_date', direction=firestore.Query.DESCENDING)
-    sales = list(sales_query.stream())
+    if search_query:
+        # When searching, get all sales (no date filter)
+        sales_query = sales_ref.order_by('sale_date', direction=firestore.Query.DESCENDING)
+        sales = list(sales_query.stream())
+    else:
+        # When not searching, filter by selected date
+        start_date = datetime.strptime(date_filter, '%Y-%m-%d')
+        end_date = datetime(start_date.year, start_date.month, start_date.day, 23, 59, 59)
+        
+        sales_query = sales_ref.where('sale_date', '>=', start_date).where('sale_date', '<=', end_date).order_by('sale_date', direction=firestore.Query.DESCENDING)
+        sales = list(sales_query.stream())
     
     # Group sales by order_id
     orders = {}
