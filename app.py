@@ -1,6 +1,7 @@
 from flask import Flask, render_template, request, jsonify, session, redirect, url_for, flash, send_file
 import firebase_admin
 from firebase_admin import credentials, firestore, storage
+from google.cloud.firestore_v1 import FieldFilter
 import os
 from datetime import datetime
 # import pandas as pd  # Temporarily disabled due to Python 3.13 compatibility
@@ -1205,7 +1206,7 @@ def update_order_status():
     try:
         # OPTIMIZATION: Use batch write for better performance
         sales_ref = db.collection('sales')
-        sales_query = sales_ref.where('order_id', '==', order_id)
+        sales_query = sales_ref.where(filter=FieldFilter('order_id', '==', order_id))
         sales = list(sales_query.stream())
         
         if not sales:
@@ -1281,7 +1282,7 @@ def print_receipt(order_id):
     try:
         # Get order data
         sales_ref = db.collection('sales')
-        sales_query = sales_ref.where('order_id', '==', order_id)
+        sales_query = sales_ref.where(filter=FieldFilter('order_id', '==', order_id))
         sales = list(sales_query.stream())
         
         if not sales:
@@ -1511,7 +1512,7 @@ def edit_order(order_id):
     try:
         # Get order data
         sales_ref = db.collection('sales')
-        sales_query = sales_ref.where('order_id', '==', order_id)
+        sales_query = sales_ref.where(filter=FieldFilter('order_id', '==', order_id))
         sales = list(sales_query.stream())
         
         if not sales:
@@ -1606,7 +1607,7 @@ def update_order():
     try:
         # Get current order data
         sales_ref = db.collection('sales')
-        sales_query = sales_ref.where('order_id', '==', order_id)
+        sales_query = sales_ref.where(filter=FieldFilter('order_id', '==', order_id))
         sales = list(sales_query.stream())
         
         if not sales:
@@ -1689,7 +1690,7 @@ def sales_orders():
         start_date = datetime.strptime(date_filter, '%Y-%m-%d')
         end_date = datetime(start_date.year, start_date.month, start_date.day, 23, 59, 59)
         
-        sales_query = sales_ref.where('sale_date', '>=', start_date).where('sale_date', '<=', end_date).order_by('sale_date', direction=firestore.Query.DESCENDING)
+        sales_query = sales_ref.where(filter=FieldFilter('sale_date', '>=', start_date)).where(filter=FieldFilter('sale_date', '<=', end_date)).order_by('sale_date', direction=firestore.Query.DESCENDING)
         sales = list(sales_query.stream())
     
     # OPTIMIZATION: Pre-fetch all categories, sizes, and colors in batch
@@ -1956,7 +1957,7 @@ def api_daily_sales(date):
         
         # Query sales for the specific date
         sales_ref = db.collection('sales')
-        sales_query = sales_ref.where('sale_date', '>=', start_datetime).where('sale_date', '<', end_datetime)
+        sales_query = sales_ref.where(filter=FieldFilter('sale_date', '>=', start_datetime)).where(filter=FieldFilter('sale_date', '<', end_datetime))
         sales = list(sales_query.stream())
         
         # Filter out returned and deleted orders for revenue calculation
@@ -1991,7 +1992,7 @@ def api_monthly_sales(year, month):
         
         # Query sales for the month
         sales_ref = db.collection('sales')
-        sales_query = sales_ref.where('sale_date', '>=', start_datetime).where('sale_date', '<', end_datetime)
+        sales_query = sales_ref.where(filter=FieldFilter('sale_date', '>=', start_datetime)).where(filter=FieldFilter('sale_date', '<', end_datetime))
         sales = list(sales_query.stream())
         
         # Filter out returned and deleted orders for revenue calculation
@@ -2023,7 +2024,7 @@ def api_sales_analytics():
         start_datetime = end_datetime - timedelta(days=365)
         
         sales_ref = db.collection('sales')
-        sales_query = sales_ref.where('sale_date', '>=', start_datetime).where('sale_date', '<=', end_datetime)
+        sales_query = sales_ref.where(filter=FieldFilter('sale_date', '>=', start_datetime)).where(filter=FieldFilter('sale_date', '<=', end_datetime))
         sales = list(sales_query.stream())
         
         # Group by month
@@ -2099,7 +2100,7 @@ def api_compare_months():
                 end_datetime = datetime(year, month + 1, 1)
             
             sales_ref = db.collection('sales')
-            sales_query = sales_ref.where('sale_date', '>=', start_datetime).where('sale_date', '<', end_datetime)
+            sales_query = sales_ref.where(filter=FieldFilter('sale_date', '>=', start_datetime)).where(filter=FieldFilter('sale_date', '<', end_datetime))
             sales = list(sales_query.stream())
             
             return sum(sale.to_dict().get('total_price', 0) for sale in sales)
