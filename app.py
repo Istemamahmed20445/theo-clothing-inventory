@@ -18,7 +18,7 @@ from reportlab.lib.pagesizes import A4
 from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle, Image as RLImage
 from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
 from reportlab.lib.units import inch
-from reportlab.lib import colors
+from reportlab.lib import colors as rl_colors
 from reportlab.lib.enums import TA_CENTER, TA_LEFT, TA_RIGHT
 
 app = Flask(__name__)
@@ -1344,7 +1344,7 @@ def print_receipt(order_id):
             fontSize=16,
             spaceAfter=15,
             alignment=TA_CENTER,
-            textColor=colors.HexColor('#000080')
+            textColor=rl_colors.HexColor('#000080')
         )
         
         heading_style = ParagraphStyle(
@@ -1353,7 +1353,7 @@ def print_receipt(order_id):
             fontSize=10,
             spaceAfter=6,
             alignment=TA_LEFT,
-            textColor=colors.HexColor('#000080')
+            textColor=rl_colors.HexColor('#000080')
         )
         
         normal_style = ParagraphStyle(
@@ -1421,14 +1421,14 @@ def print_receipt(order_id):
         
         items_table = Table(items_data, colWidths=[3*inch, 0.8*inch, 1.2*inch, 1*inch])
         items_table.setStyle(TableStyle([
-            ('BACKGROUND', (0, 0), (-1, 0), colors.grey),
-            ('TEXTCOLOR', (0, 0), (-1, 0), colors.whitesmoke),
+            ('BACKGROUND', (0, 0), (-1, 0), rl_colors.grey),
+            ('TEXTCOLOR', (0, 0), (-1, 0), rl_colors.whitesmoke),
             ('ALIGN', (0, 0), (-1, -1), 'CENTER'),
             ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
             ('FONTSIZE', (0, 0), (-1, -1), 10),
             ('BOTTOMPADDING', (0, 0), (-1, 0), 12),
-            ('BACKGROUND', (0, 1), (-1, -1), colors.beige),
-            ('GRID', (0, 0), (-1, -1), 1, colors.black)
+            ('BACKGROUND', (0, 1), (-1, -1), rl_colors.beige),
+            ('GRID', (0, 0), (-1, -1), 1, rl_colors.black)
         ]))
         story.append(items_table)
         story.append(Spacer(1, 20))
@@ -1454,7 +1454,7 @@ def print_receipt(order_id):
             ('FONTNAME', (0, 0), (0, -1), 'Helvetica-Bold'),
             ('FONTSIZE', (0, 0), (-1, -1), 10),
             ('BOTTOMPADDING', (0, 0), (-1, -1), 6),
-            ('LINEBELOW', (0, -2), (-1, -2), 1, colors.black),
+            ('LINEBELOW', (0, -2), (-1, -2), 1, rl_colors.black),
             ('FONTNAME', (0, -1), (-1, -1), 'Helvetica-Bold'),
             ('FONTSIZE', (0, -1), (-1, -1), 12),
         ]))
@@ -1473,7 +1473,7 @@ def print_receipt(order_id):
             parent=styles['Normal'],
             fontSize=12,
             alignment=TA_CENTER,
-            textColor=colors.HexColor('#000080')
+            textColor=rl_colors.HexColor('#000080')
         )))
         
         # Build PDF
