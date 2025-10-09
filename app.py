@@ -1342,7 +1342,7 @@ def print_receipt(order_id):
             fontSize=24,
             spaceAfter=30,
             alignment=TA_CENTER,
-            textColor=colors.darkblue
+            textColor=colors.darkBlue
         )
         
         heading_style = ParagraphStyle(
@@ -1351,7 +1351,7 @@ def print_receipt(order_id):
             fontSize=14,
             spaceAfter=12,
             alignment=TA_LEFT,
-            textColor=colors.darkblue
+            textColor=colors.darkBlue
         )
         
         normal_style = ParagraphStyle(
@@ -1471,7 +1471,7 @@ def print_receipt(order_id):
             parent=styles['Normal'],
             fontSize=12,
             alignment=TA_CENTER,
-            textColor=colors.darkblue
+            textColor=colors.darkBlue
         )))
         
         # Build PDF
