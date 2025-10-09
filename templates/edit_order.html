@@ -54,32 +54,80 @@
                     </div>
                 </div>
 
-                <!-- Order Items (Read-only for now) -->
+                <!-- Order Items Management -->
                 <div>
                     <h3 class="text-lg font-medium text-gray-900 mb-4">
                         <i class="fas fa-shopping-bag mr-2"></i>Order Items
                     </h3>
-                    <div class="overflow-x-auto">
-                        <table class="min-w-full bg-white rounded-lg border">
-                            <thead class="bg-gray-50">
-                                <tr>
-                                    <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Product</th>
-                                    <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Quantity</th>
-                                    <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Unit Price</th>
-                                    <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Total</th>
-                                </tr>
-                            </thead>
-                            <tbody class="divide-y divide-gray-200">
-                                {% for item in order.order_items %}
-                                <tr>
-                                    <td class="px-4 py-3 text-sm text-gray-900">{{ item.product_name }}</td>
-                                    <td class="px-4 py-3 text-sm text-gray-900">{{ item.quantity }}</td>
-                                    <td class="px-4 py-3 text-sm text-gray-900">৳{{ "%.2f"|format(item.unit_price) }}</td>
-                                    <td class="px-4 py-3 text-sm font-medium text-gray-900">৳{{ "%.2f"|format(item.total_price) }}</td>
-                                </tr>
-                                {% endfor %}
-                            </tbody>
-                        </table>
+                    
+                    <!-- Current Items -->
+                    <div class="mb-6">
+                        <h4 class="text-md font-medium text-gray-700 mb-3">Current Items</h4>
+                        <div class="overflow-x-auto">
+                            <table class="min-w-full bg-white rounded-lg border">
+                                <thead class="bg-gray-50">
+                                    <tr>
+                                        <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Product</th>
+                                        <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Quantity</th>
+                                        <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Unit Price</th>
+                                        <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Total</th>
+                                        <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Actions</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="currentItemsTable" class="divide-y divide-gray-200">
+                                    {% for item in order.order_items %}
+                                    <tr data-item-id="{{ loop.index0 }}">
+                                        <td class="px-4 py-3 text-sm text-gray-900">{{ item.product_name }}</td>
+                                        <td class="px-4 py-3 text-sm text-gray-900">
+                                            <input type="number" class="w-16 px-2 py-1 border rounded quantity-input" 
+                                                   value="{{ item.quantity }}" min="1" data-item-id="{{ loop.index0 }}">
+                                        </td>
+                                        <td class="px-4 py-3 text-sm text-gray-900">
+                                            <input type="number" class="w-20 px-2 py-1 border rounded price-input" 
+                                                   value="{{ item.unit_price }}" step="0.01" min="0" data-item-id="{{ loop.index0 }}">
+                                        </td>
+                                        <td class="px-4 py-3 text-sm font-medium text-gray-900 item-total">৳{{ "%.2f"|format(item.total_price) }}</td>
+                                        <td class="px-4 py-3 text-sm text-gray-900">
+                                            <button type="button" class="text-red-600 hover:text-red-800 remove-item" data-item-id="{{ loop.index0 }}">
+                                                <i class="fas fa-trash"></i>
+                                            </button>
+                                        </td>
+                                    </tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <!-- Add New Item -->
+                    <div class="bg-gray-50 p-4 rounded-lg">
+                        <h4 class="text-md font-medium text-gray-700 mb-3">Add New Item</h4>
+                        <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700 mb-1">Product</label>
+                                <select id="newProductSelect" class="w-full border-gray-300 rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500 sm:text-sm">
+                                    <option value="">Select Product</option>
+                                    {% for product in products %}
+                                    <option value="{{ product.id }}" data-price="{{ product.selling_price }}" data-name="{{ product.name }}">
+                                        {{ product.name }} - ৳{{ product.selling_price }}
+                                    </option>
+                                    {% endfor %}
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700 mb-1">Quantity</label>
+                                <input type="number" id="newItemQuantity" class="w-full border-gray-300 rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500 sm:text-sm" min="1" value="1">
+                            </div>
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700 mb-1">Unit Price</label>
+                                <input type="number" id="newItemPrice" class="w-full border-gray-300 rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500 sm:text-sm" step="0.01" min="0">
+                            </div>
+                            <div class="flex items-end">
+                                <button type="button" id="addItemBtn" class="w-full bg-blue-600 text-white px-4 py-2 rounded-md hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                                    <i class="fas fa-plus mr-1"></i>Add Item
+                                </button>
+                            </div>
+                        </div>
                     </div>
                 </div>
 
@@ -230,7 +278,13 @@ function updateDeliveryCharge() {
 }
 
 function updateTotals() {
-    const subtotal = originalSubtotal;
+    // Calculate subtotal from current items
+    let subtotal = 0;
+    document.querySelectorAll('.item-total').forEach(totalElement => {
+        const totalText = totalElement.textContent.replace('৳', '');
+        subtotal += parseFloat(totalText) || 0;
+    });
+    
     const deliveryCharge = parseFloat(document.getElementById('delivery_charge').value) || 0;
     const advancePayment = parseFloat(document.getElementById('advance_payment').value) || 0;
     
@@ -256,6 +310,23 @@ document.getElementById('editOrderForm').addEventListener('submit', function(e) 
     document.getElementById('loadingModal').classList.remove('hidden');
     
     // Prepare form data
+    const orderItems = [];
+    document.querySelectorAll('#currentItemsTable tr').forEach(row => {
+        const productName = row.cells[0].textContent.trim();
+        const quantity = parseFloat(row.querySelector('.quantity-input').value) || 0;
+        const unitPrice = parseFloat(row.querySelector('.price-input').value) || 0;
+        const totalPrice = quantity * unitPrice;
+        
+        if (productName && quantity > 0 && unitPrice > 0) {
+            orderItems.push({
+                product_name: productName,
+                quantity: quantity,
+                unit_price: unitPrice,
+                total_price: totalPrice
+            });
+        }
+    });
+    
     const formData = {
         order_id: '{{ order.order_id }}',
         customer_name: document.getElementById('customer_name').value,
@@ -264,7 +335,8 @@ document.getElementById('editOrderForm').addEventListener('submit', function(e) 
         order_note: document.getElementById('order_note').value,
         delivery_option: document.getElementById('delivery_option').value,
         delivery_charge: parseFloat(document.getElementById('delivery_charge').value) || 0,
-        advance_payment: parseFloat(document.getElementById('advance_payment').value) || 0
+        advance_payment: parseFloat(document.getElementById('advance_payment').value) || 0,
+        order_items: orderItems
     };
     
     // Submit to server
@@ -293,6 +365,82 @@ document.getElementById('editOrderForm').addEventListener('submit', function(e) 
     });
 });
 
+// Product management functions
+let itemCounter = {{ order.order_items|count }};
+
+function updateItemTotal(itemId) {
+    const row = document.querySelector(`tr[data-item-id="${itemId}"]`);
+    const quantity = parseFloat(row.querySelector('.quantity-input').value) || 0;
+    const price = parseFloat(row.querySelector('.price-input').value) || 0;
+    const total = quantity * price;
+    row.querySelector('.item-total').textContent = `৳${total.toFixed(2)}`;
+    updateTotals();
+}
+
+function addNewItem() {
+    const productSelect = document.getElementById('newProductSelect');
+    const quantity = parseInt(document.getElementById('newItemQuantity').value) || 1;
+    const price = parseFloat(document.getElementById('newItemPrice').value) || 0;
+    
+    if (!productSelect.value) {
+        alert('Please select a product');
+        return;
+    }
+    
+    const productName = productSelect.options[productSelect.selectedIndex].text.split(' - ')[0];
+    const total = quantity * price;
+    
+    const tableBody = document.getElementById('currentItemsTable');
+    const newRow = document.createElement('tr');
+    newRow.setAttribute('data-item-id', itemCounter);
+    newRow.innerHTML = `
+        <td class="px-4 py-3 text-sm text-gray-900">${productName}</td>
+        <td class="px-4 py-3 text-sm text-gray-900">
+            <input type="number" class="w-16 px-2 py-1 border rounded quantity-input" 
+                   value="${quantity}" min="1" data-item-id="${itemCounter}">
+        </td>
+        <td class="px-4 py-3 text-sm text-gray-900">
+            <input type="number" class="w-20 px-2 py-1 border rounded price-input" 
+                   value="${price}" step="0.01" min="0" data-item-id="${itemCounter}">
+        </td>
+        <td class="px-4 py-3 text-sm font-medium text-gray-900 item-total">৳${total.toFixed(2)}</td>
+        <td class="px-4 py-3 text-sm text-gray-900">
+            <button type="button" class="text-red-600 hover:text-red-800 remove-item" data-item-id="${itemCounter}">
+                <i class="fas fa-trash"></i>
+            </button>
+        </td>
+    `;
+    
+    tableBody.appendChild(newRow);
+    itemCounter++;
+    
+    // Add event listeners
+    newRow.querySelector('.quantity-input').addEventListener('input', function() {
+        updateItemTotal(this.dataset.itemId);
+    });
+    newRow.querySelector('.price-input').addEventListener('input', function() {
+        updateItemTotal(this.dataset.itemId);
+    });
+    newRow.querySelector('.remove-item').addEventListener('click', function() {
+        removeItem(this.dataset.itemId);
+    });
+    
+    // Clear form
+    productSelect.value = '';
+    document.getElementById('newItemQuantity').value = 1;
+    document.getElementById('newItemPrice').value = '';
+    
+    updateTotals();
+}
+
+function removeItem(itemId) {
+    if (confirm('Are you sure you want to remove this item?')) {
+        const row = document.querySelector(`tr[data-item-id="${itemId}"]`);
+        row.remove();
+        updateTotals();
+    }
+}
+
 // Initialize on page load
 document.addEventListener('DOMContentLoaded', function() {
     updateTotals();
@@ -300,6 +448,37 @@ document.addEventListener('DOMContentLoaded', function() {
     // Cancel button handler
     document.getElementById('cancelButton').addEventListener('click', function() {
         window.location.href = "{{ url_for('sales_orders') }}";
+    });
+    
+    // Product selection handler
+    document.getElementById('newProductSelect').addEventListener('change', function() {
+        const selectedOption = this.options[this.selectedIndex];
+        if (selectedOption.value) {
+            document.getElementById('newItemPrice').value = selectedOption.dataset.price;
+        }
+    });
+    
+    // Add item button
+    document.getElementById('addItemBtn').addEventListener('click', addNewItem);
+    
+    // Quantity and price input handlers for existing items
+    document.querySelectorAll('.quantity-input').forEach(input => {
+        input.addEventListener('input', function() {
+            updateItemTotal(this.dataset.itemId);
+        });
+    });
+    
+    document.querySelectorAll('.price-input').forEach(input => {
+        input.addEventListener('input', function() {
+            updateItemTotal(this.dataset.itemId);
+        });
+    });
+    
+    // Remove item buttons
+    document.querySelectorAll('.remove-item').forEach(button => {
+        button.addEventListener('click', function() {
+            removeItem(this.dataset.itemId);
+        });
     });
 });
 </script>

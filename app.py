@@ -1342,7 +1342,7 @@ def print_receipt(order_id):
             fontSize=24,
             spaceAfter=30,
             alignment=TA_CENTER,
-            textColor=colors.darkBlue
+            textColor=colors.darkblue
         )
         
         heading_style = ParagraphStyle(
@@ -1351,7 +1351,7 @@ def print_receipt(order_id):
             fontSize=14,
             spaceAfter=12,
             alignment=TA_LEFT,
-            textColor=colors.darkBlue
+            textColor=colors.darkblue
         )
         
         normal_style = ParagraphStyle(
@@ -1471,7 +1471,7 @@ def print_receipt(order_id):
             parent=styles['Normal'],
             fontSize=12,
             alignment=TA_CENTER,
-            textColor=colors.darkBlue
+            textColor=colors.darkblue
         )))
         
         # Build PDF
@@ -1622,29 +1622,69 @@ def update_order():
         delivery_charge = float(data.get('delivery_charge', 0))
         advance_payment = float(data.get('advance_payment', 0))
         
-        # Calculate remaining amount
-        subtotal = sum(sale.to_dict().get('total_price', 0) for sale in sales)
-        grand_total = subtotal + delivery_charge
-        remaining_amount = max(0, grand_total - advance_payment)
-        
-        # Update each sale record
-        batch = db.batch()
-        for sale in sales:
-            sale_ref = db.collection('sales').document(sale.id)
-            batch.update(sale_ref, {
-                'customer_name': customer_name,
-                'customer_phone': customer_phone,
-                'customer_address': customer_address,
-                'order_note': order_note,
-                'delivery_option': delivery_option,
-                'delivery_charge': delivery_charge,
-                'advance_payment': advance_payment,
-                'remaining_amount': remaining_amount,
-                'subtotal': subtotal
-            })
-        
-        # Commit all updates
-        batch.commit()
+        # Handle order items if provided
+        order_items = data.get('order_items', [])
+        if order_items:
+            # Delete existing sales records for this order
+            batch = db.batch()
+            for sale in sales:
+                sale_ref = db.collection('sales').document(sale.id)
+                batch.delete(sale_ref)
+            
+            # Create new sales records for each item
+            subtotal = 0
+            for item in order_items:
+                subtotal += item.get('total_price', 0)
+                sale_data = {
+                    'order_id': order_id,
+                    'customer_name': customer_name,
+                    'customer_phone': customer_phone,
+                    'customer_address': customer_address,
+                    'order_note': order_note,
+                    'delivery_option': delivery_option,
+                    'delivery_charge': delivery_charge,
+                    'advance_payment': advance_payment,
+                    'remaining_amount': max(0, subtotal + delivery_charge - advance_payment),
+                    'subtotal': subtotal,
+                    'product_name': item.get('product_name', ''),
+                    'quantity': item.get('quantity', 1),
+                    'unit_price': item.get('unit_price', 0),
+                    'total_price': item.get('total_price', 0),
+                    'sale_date': datetime.now(),
+                    'created_by': session['user_id'],
+                    'status': 'completed',
+                    'order_status': 'pending',
+                    'status_updated_at': datetime.now(),
+                    'status_updated_by': session['user_id']
+                }
+                batch.set(db.collection('sales').document(), sale_data)
+            
+            # Commit all updates
+            batch.commit()
+        else:
+            # Calculate remaining amount from existing items
+            subtotal = sum(sale.to_dict().get('total_price', 0) for sale in sales)
+            grand_total = subtotal + delivery_charge
+            remaining_amount = max(0, grand_total - advance_payment)
+            
+            # Update each sale record
+            batch = db.batch()
+            for sale in sales:
+                sale_ref = db.collection('sales').document(sale.id)
+                batch.update(sale_ref, {
+                    'customer_name': customer_name,
+                    'customer_phone': customer_phone,
+                    'customer_address': customer_address,
+                    'order_note': order_note,
+                    'delivery_option': delivery_option,
+                    'delivery_charge': delivery_charge,
+                    'advance_payment': advance_payment,
+                    'remaining_amount': remaining_amount,
+                    'subtotal': subtotal
+                })
+            
+            # Commit all updates
+            batch.commit()
         
         # Log activity
         activity_data = {
