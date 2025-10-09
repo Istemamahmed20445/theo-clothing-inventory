@@ -1196,7 +1196,7 @@ def update_order_status():
         return jsonify({'error': 'Invalid status'}), 400
     
     try:
-        # Update all sales records with this order_id
+        # OPTIMIZATION: Use batch write for better performance
         sales_ref = db.collection('sales')
         sales_query = sales_ref.where('order_id', '==', order_id)
         sales = list(sales_query.stream())
@@ -1204,14 +1204,20 @@ def update_order_status():
         if not sales:
             return jsonify({'error': 'Order not found'}), 404
         
-        # Update each sale record
+        # Use batch write for atomic updates
+        batch = db.batch()
+        update_data = {
+            'order_status': new_status,
+            'status_updated_at': datetime.now(),
+            'status_updated_by': session['user_id']
+        }
+        
         for sale in sales:
             sale_ref = db.collection('sales').document(sale.id)
-            sale_ref.update({
-                'order_status': new_status,
-                'status_updated_at': datetime.now(),
-                'status_updated_by': session['user_id']
-            })
+            batch.update(sale_ref, update_data)
+        
+        # Commit all updates in one batch
+        batch.commit()
         
         # Log activity
         status_text = {
@@ -1268,6 +1274,64 @@ def sales_orders():
         sales_query = sales_ref.where('sale_date', '>=', start_date).where('sale_date', '<=', end_date).order_by('sale_date', direction=firestore.Query.DESCENDING)
         sales = list(sales_query.stream())
     
+    # OPTIMIZATION: Pre-fetch all categories, sizes, and colors in batch
+    categories_cache = {}
+    sizes_cache = {}
+    colors_cache = {}
+    
+    # Collect all unique IDs first
+    all_category_ids = set()
+    all_size_ids = set()
+    all_color_ids = set()
+    
+    for sale in sales:
+        sale_data = sale.to_dict()
+        if sale_data.get('category'):
+            all_category_ids.add(sale_data.get('category'))
+        if sale_data.get('size'):
+            all_size_ids.add(sale_data.get('size'))
+        if sale_data.get('color'):
+            all_color_ids.add(sale_data.get('color'))
+    
+    # Batch fetch categories
+    if all_category_ids:
+        categories_ref = db.collection('categories')
+        for cat_id in all_category_ids:
+            try:
+                doc = categories_ref.document(cat_id).get()
+                if doc.exists:
+                    categories_cache[cat_id] = doc.to_dict().get('name', 'Unknown')
+                else:
+                    categories_cache[cat_id] = 'Unknown'
+            except:
+                categories_cache[cat_id] = 'Unknown'
+    
+    # Batch fetch sizes
+    if all_size_ids:
+        sizes_ref = db.collection('sizes')
+        for size_id in all_size_ids:
+            try:
+                doc = sizes_ref.document(size_id).get()
+                if doc.exists:
+                    sizes_cache[size_id] = doc.to_dict().get('name', 'Unknown')
+                else:
+                    sizes_cache[size_id] = 'Unknown'
+            except:
+                sizes_cache[size_id] = 'Unknown'
+    
+    # Batch fetch colors
+    if all_color_ids:
+        colors_ref = db.collection('colors')
+        for color_id in all_color_ids:
+            try:
+                doc = colors_ref.document(color_id).get()
+                if doc.exists:
+                    colors_cache[color_id] = doc.to_dict().get('name', 'Unknown')
+                else:
+                    colors_cache[color_id] = 'Unknown'
+            except:
+                colors_cache[color_id] = 'Unknown'
+    
     # Group sales by order_id
     orders = {}
     total_revenue = 0
@@ -1297,24 +1361,10 @@ def sales_orders():
                 'order_total': 0
             }
         
-        # Helper function to get name from ID
-        def get_name_from_id(collection_name, item_id):
-            if not item_id:
-                return ''
-            try:
-                ref = db.collection(collection_name).document(item_id)
-                doc = ref.get()
-                if doc.exists:
-                    return doc.to_dict().get('name', 'Unknown')
-                else:
-                    return 'Unknown'
-            except:
-                return 'Unknown'
-        
-        # Get category, size, and color names from IDs
-        category_name = get_name_from_id('categories', sale_data.get('category'))
-        size_name = get_name_from_id('sizes', sale_data.get('size'))
-        color_name = get_name_from_id('colors', sale_data.get('color'))
+        # Get names from cache (no Firebase calls)
+        category_name = categories_cache.get(sale_data.get('category'), '')
+        size_name = sizes_cache.get(sale_data.get('size'), '')
+        color_name = colors_cache.get(sale_data.get('color'), '')
         
         # Add item to order with resolved names
         orders[order_id]['order_items'].append({
