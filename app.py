@@ -2484,45 +2484,36 @@ def export_production_excel():
         sales_ref = db.collection('sales')
         sold_items = []
         
-        # Get all sales records
-        sales_query = sales_ref.stream()
+        # Use Firestore query with date range filter
+        from google.cloud.firestore_v1.base_query import FieldFilter
+        sales_query = sales_ref.where(filter=FieldFilter('created_at', '>=', start_dt)).where(filter=FieldFilter('created_at', '<=', end_dt)).stream()
         
         for doc in sales_query:
             sale_data = doc.to_dict()
             sale_data['id'] = doc.id
             
-            # Check if sale was made within date range
-            if 'created_at' in sale_data:
-                sold_at = sale_data['created_at']
-                
-                # Handle different timestamp formats
-                if isinstance(sold_at, str):
-                    sold_at = datetime.fromisoformat(sold_at.replace('Z', '+00:00'))
-                elif hasattr(sold_at, 'timestamp'):
-                    sold_at = datetime.fromtimestamp(sold_at.timestamp())
-                elif hasattr(sold_at, 'date'):
-                    sold_at = sold_at.date()
-                    sold_at = datetime.combine(sold_at, datetime.min.time())
-                
-                # Convert to date for comparison
-                sold_date = sold_at.date() if hasattr(sold_at, 'date') else sold_at
-                selected_date_obj = selected_dt.date()
-                
-                if sold_date == selected_date_obj:
-                    # Get product details
-                    product_name = sale_data.get('product_name', '')
-                    size_name = get_name_from_id('sizes', sale_data.get('size'))
-                    color_name = get_name_from_id('colors', sale_data.get('color'))
-                    
-                    sold_items.append({
-                        'Product Name': product_name,
-                        'Size': size_name,
-                        'Color': color_name,
-                        'Quantity Sold': sale_data.get('quantity', 0),
-                        'Date Sold': sold_at.strftime('%Y-%m-%d'),
-                        'Customer': sale_data.get('customer_name', ''),
-                        'Order ID': sale_data.get('order_id', '')
-                    })
+            # Get product details
+            product_name = sale_data.get('product_name', '')
+            size_name = get_name_from_id('sizes', sale_data.get('size'))
+            color_name = get_name_from_id('colors', sale_data.get('color'))
+            
+            # Format date for display
+            created_at = sale_data.get('created_at')
+            if hasattr(created_at, 'timestamp'):
+                created_at = datetime.fromtimestamp(created_at.timestamp())
+            elif isinstance(created_at, str):
+                created_at = datetime.fromisoformat(created_at.replace('Z', '+00:00'))
+            
+            sold_items.append({
+                'Product Name': product_name,
+                'Size': size_name,
+                'Color': color_name,
+                'Quantity Sold': sale_data.get('quantity', 0),
+                'Date Sold': created_at.strftime('%Y-%m-%d') if created_at else '',
+                'Customer': sale_data.get('customer_name', ''),
+                'Order ID': sale_data.get('order_id', '')
+            })
+        
         
         # Create DataFrame
         df = pd.DataFrame(sold_items)
@@ -2592,53 +2583,43 @@ def export_delivery_excel():
         sales_ref = db.collection('sales')
         delivered_orders = []
         
-        # Get all sales records
-        sales_query = sales_ref.stream()
+        # Use Firestore query with status and date range filter
+        from google.cloud.firestore_v1.base_query import FieldFilter
+        sales_query = sales_ref.where(filter=FieldFilter('status', '==', 'delivered')).where(filter=FieldFilter('status_updated_at', '>=', start_dt)).where(filter=FieldFilter('status_updated_at', '<=', end_dt)).stream()
         
         for doc in sales_query:
             sale_data = doc.to_dict()
             sale_data['id'] = doc.id
             
-            # Only include delivered orders
-            if sale_data.get('status') == 'delivered':
-                # Check if order was delivered within date range
-                if 'status_updated_at' in sale_data:
-                    delivered_at = sale_data['status_updated_at']
-                    
-                    # Handle different timestamp formats
-                    if isinstance(delivered_at, str):
-                        delivered_at = datetime.fromisoformat(delivered_at.replace('Z', '+00:00'))
-                    elif hasattr(delivered_at, 'timestamp'):
-                        delivered_at = datetime.fromtimestamp(delivered_at.timestamp())
-                    elif hasattr(delivered_at, 'date'):
-                        delivered_at = delivered_at.date()
-                        delivered_at = datetime.combine(delivered_at, datetime.min.time())
-                    
-                    # Convert to date for comparison
-                    delivered_date = delivered_at.date() if hasattr(delivered_at, 'date') else delivered_at
-                    selected_date_obj = selected_dt.date()
-                    
-                    if delivered_date == selected_date_obj:
-                        # Get product details
-                        product_name = sale_data.get('product_name', '')
-                        size_name = get_name_from_id('sizes', sale_data.get('size'))
-                        color_name = get_name_from_id('colors', sale_data.get('color'))
-                        
-                        # Determine delivery type
-                        delivery_option = sale_data.get('delivery_option', 'no_delivery')
-                        delivery_type = 'Inside Dhaka' if delivery_option == 'inside_dhaka' else 'Outside Dhaka' if delivery_option == 'outside_dhaka' else 'Pickup'
-                        
-                        delivered_orders.append({
-                            'Customer Name': sale_data.get('customer_name', ''),
-                            'Phone': sale_data.get('customer_phone', ''),
-                            'Address': sale_data.get('customer_address', ''),
-                            'Delivery Type': delivery_type,
-                            'Product': f"{product_name} ({size_name}, {color_name})",
-                            'Quantity': sale_data.get('quantity', 0),
-                            'Order Date': sale_data.get('created_at', '').strftime('%Y-%m-%d') if hasattr(sale_data.get('created_at'), 'strftime') else str(sale_data.get('created_at', '')),
-                            'Delivered Date': delivered_at.strftime('%Y-%m-%d'),
-                            'Total Amount': sale_data.get('total_price', 0)
-                        })
+            # Get product details
+            product_name = sale_data.get('product_name', '')
+            size_name = get_name_from_id('sizes', sale_data.get('size'))
+            color_name = get_name_from_id('colors', sale_data.get('color'))
+            
+            # Format dates for display
+            created_at = sale_data.get('created_at')
+            if hasattr(created_at, 'timestamp'):
+                created_at = datetime.fromtimestamp(created_at.timestamp())
+            elif isinstance(created_at, str):
+                created_at = datetime.fromisoformat(created_at.replace('Z', '+00:00'))
+            
+            delivered_at = sale_data.get('status_updated_at')
+            if hasattr(delivered_at, 'timestamp'):
+                delivered_at = datetime.fromtimestamp(delivered_at.timestamp())
+            elif isinstance(delivered_at, str):
+                delivered_at = datetime.fromisoformat(delivered_at.replace('Z', '+00:00'))
+            
+            delivered_orders.append({
+                'Customer Name': sale_data.get('customer_name', ''),
+                'Phone': sale_data.get('customer_phone', ''),
+                'Address': sale_data.get('customer_address', ''),
+                'Delivery Type': 'Inside Dhaka' if sale_data.get('delivery_option') == 'inside_dhaka' else 'Outside Dhaka' if sale_data.get('delivery_option') == 'outside_dhaka' else 'Pickup',
+                'Product': product_name,
+                'Quantity': sale_data.get('quantity', 0),
+                'Order Date': created_at.strftime('%Y-%m-%d') if created_at else '',
+                'Delivered Date': delivered_at.strftime('%Y-%m-%d') if delivered_at else '',
+                'Total Amount': sale_data.get('total_price', 0)
+            })
         
         # Create DataFrame
         df = pd.DataFrame(delivered_orders)
@@ -2709,60 +2690,51 @@ def export_sales_excel():
         sales_data = []
         product_sales = {}  # For chart data
         
-        # Get all sales records
-        sales_query = sales_ref.stream()
+        # Use Firestore query with date range filter
+        from google.cloud.firestore_v1.base_query import FieldFilter
+        sales_query = sales_ref.where(filter=FieldFilter('created_at', '>=', start_dt)).where(filter=FieldFilter('created_at', '<=', end_dt)).stream()
         
         for doc in sales_query:
             sale_data = doc.to_dict()
             sale_data['id'] = doc.id
             
-            # Check if order was created within date range
-            if 'created_at' in sale_data:
-                created_at = sale_data['created_at']
-                
-                # Handle different timestamp formats
-                if isinstance(created_at, str):
-                    created_at = datetime.fromisoformat(created_at.replace('Z', '+00:00'))
-                elif hasattr(created_at, 'timestamp'):
-                    created_at = datetime.fromtimestamp(created_at.timestamp())
-                elif hasattr(created_at, 'date'):
-                    created_at = created_at.date()
-                    created_at = datetime.combine(created_at, datetime.min.time())
-                
-                # Convert to date for comparison
-                created_date = created_at.date() if hasattr(created_at, 'date') else created_at
-                selected_date_obj = selected_dt.date()
-                
-                if created_date == selected_date_obj:
-                    # Get product details
-                    product_name = sale_data.get('product_name', '')
-                    size_name = get_name_from_id('sizes', sale_data.get('size'))
-                    color_name = get_name_from_id('colors', sale_data.get('color'))
-                    
-                    # Track product sales for chart
-                    if product_name not in product_sales:
-                        product_sales[product_name] = 0
-                    product_sales[product_name] += sale_data.get('quantity', 0)
-                    
-                    # Determine delivery type
-                    delivery_option = sale_data.get('delivery_option', 'no_delivery')
-                    delivery_type = 'Inside Dhaka' if delivery_option == 'inside_dhaka' else 'Outside Dhaka' if delivery_option == 'outside_dhaka' else 'Pickup'
-                    
-                    sales_data.append({
-                        'Order ID': sale_data.get('order_id', ''),
-                        'Customer Name': sale_data.get('customer_name', ''),
-                        'Phone': sale_data.get('customer_phone', ''),
-                        'Address': sale_data.get('customer_address', ''),
-                        'Product': f"{product_name} ({size_name}, {color_name})",
-                        'Quantity': sale_data.get('quantity', 0),
-                        'Unit Price': sale_data.get('unit_price', 0),
-                        'Total Price': sale_data.get('total_price', 0),
-                        'Order Date': created_at.strftime('%Y-%m-%d'),
-                        'Status': sale_data.get('status', 'pending').title(),
-                        'Delivery Type': delivery_type,
-                        'Advance Payment': sale_data.get('advance_payment', 0),
-                        'Remaining Amount': sale_data.get('remaining_amount', 0)
-                    })
+            # Get product details
+            product_name = sale_data.get('product_name', '')
+            size_name = get_name_from_id('sizes', sale_data.get('size'))
+            color_name = get_name_from_id('colors', sale_data.get('color'))
+            
+            # Format date for display
+            created_at = sale_data.get('created_at')
+            if hasattr(created_at, 'timestamp'):
+                created_at = datetime.fromtimestamp(created_at.timestamp())
+            elif isinstance(created_at, str):
+                created_at = datetime.fromisoformat(created_at.replace('Z', '+00:00'))
+            
+            # Determine delivery type
+            delivery_option = sale_data.get('delivery_option', 'no_delivery')
+            delivery_type = 'Inside Dhaka' if delivery_option == 'inside_dhaka' else 'Outside Dhaka' if delivery_option == 'outside_dhaka' else 'Pickup'
+            
+            sales_data.append({
+                'Order ID': sale_data.get('order_id', ''),
+                'Customer Name': sale_data.get('customer_name', ''),
+                'Phone': sale_data.get('customer_phone', ''),
+                'Address': sale_data.get('customer_address', ''),
+                'Product': product_name,
+                'Quantity': sale_data.get('quantity', 0),
+                'Unit Price': sale_data.get('unit_price', 0),
+                'Total Price': sale_data.get('total_price', 0),
+                'Order Date': created_at.strftime('%Y-%m-%d') if created_at else '',
+                'Status': sale_data.get('status', 'pending'),
+                'Delivery Type': delivery_type,
+                'Advance Payment': sale_data.get('advance_payment', 0),
+                'Remaining Amount': sale_data.get('remaining_amount', 0)
+            })
+            
+            # Track product sales for charts
+            if product_name:
+                if product_name not in product_sales:
+                    product_sales[product_name] = 0
+                product_sales[product_name] += sale_data.get('quantity', 0)
         
         # Create DataFrame
         df = pd.DataFrame(sales_data)
