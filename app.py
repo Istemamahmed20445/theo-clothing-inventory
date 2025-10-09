@@ -1083,7 +1083,10 @@ def create_cart_sale():
                 'total_price': float(item.get('item_total', 0)),
                 'sale_date': datetime.now(),
                 'created_by': session['user_id'],
-                'status': 'completed'
+                'status': 'completed',
+                'order_status': 'pending',  # pending, delivered, emergency, returned, deleted
+                'status_updated_at': datetime.now(),
+                'status_updated_by': session['user_id']
             }
             
             # Add sale to database
@@ -1173,6 +1176,69 @@ def customer_history(search_term):
             'history': []
         })
 
+@app.route('/update_order_status', methods=['POST'])
+def update_order_status():
+    """Update order status (delivered, emergency, returned, deleted)"""
+    if 'user_id' not in session:
+        return jsonify({'error': 'Not authenticated'}), 401
+    
+    if not session.get('permissions', {}).get('view_sales_orders', False):
+        return jsonify({'error': 'Permission denied'}), 403
+    
+    data = request.get_json()
+    order_id = data.get('order_id')
+    new_status = data.get('status')  # delivered, emergency, returned, deleted
+    
+    if not order_id or not new_status:
+        return jsonify({'error': 'Order ID and status are required'}), 400
+    
+    if new_status not in ['delivered', 'emergency', 'returned', 'deleted']:
+        return jsonify({'error': 'Invalid status'}), 400
+    
+    try:
+        # Update all sales records with this order_id
+        sales_ref = db.collection('sales')
+        sales_query = sales_ref.where('order_id', '==', order_id)
+        sales = list(sales_query.stream())
+        
+        if not sales:
+            return jsonify({'error': 'Order not found'}), 404
+        
+        # Update each sale record
+        for sale in sales:
+            sale_ref = db.collection('sales').document(sale.id)
+            sale_ref.update({
+                'order_status': new_status,
+                'status_updated_at': datetime.now(),
+                'status_updated_by': session['user_id']
+            })
+        
+        # Log activity
+        status_text = {
+            'delivered': 'Delivered',
+            'emergency': 'Emergency Delivery',
+            'returned': 'Returned',
+            'deleted': 'Deleted'
+        }.get(new_status, new_status)
+        
+        activity_data = {
+            'action': f'Order Status Updated to {status_text}',
+            'details': f"Order {order_id} status changed to {status_text}",
+            'user_id': session['user_id'],
+            'username': session['username'],
+            'timestamp': datetime.now()
+        }
+        db.collection('activities').add(activity_data)
+        
+        return jsonify({
+            'success': True,
+            'message': f'Order status updated to {status_text}',
+            'updated_count': len(sales)
+        })
+        
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+
 @app.route('/sales_orders')
 def sales_orders():
     if 'user_id' not in session:
@@ -1223,6 +1289,9 @@ def sales_orders():
                 'subtotal': sale_data.get('subtotal', 0),
                 'sale_date': sale_data.get('sale_date'),
                 'created_by': sale_data.get('created_by', ''),
+                'order_status': sale_data.get('order_status', 'pending'),
+                'status_updated_at': sale_data.get('status_updated_at'),
+                'status_updated_by': sale_data.get('status_updated_by', ''),
                 'order_items': [],
                 'order_total': 0
             }
@@ -1421,7 +1490,9 @@ def api_daily_sales(date):
         sales_query = sales_ref.where('sale_date', '>=', start_datetime).where('sale_date', '<', end_datetime)
         sales = list(sales_query.stream())
         
-        total_sales = sum(sale.to_dict().get('total_price', 0) for sale in sales)
+        # Filter out returned and deleted orders for revenue calculation
+        valid_sales = [sale for sale in sales if sale.to_dict().get('order_status', 'pending') not in ['returned', 'deleted']]
+        total_sales = sum(sale.to_dict().get('total_price', 0) for sale in valid_sales)
         
         return jsonify({
             'date': date,
@@ -1454,7 +1525,9 @@ def api_monthly_sales(year, month):
         sales_query = sales_ref.where('sale_date', '>=', start_datetime).where('sale_date', '<', end_datetime)
         sales = list(sales_query.stream())
         
-        total_sales = sum(sale.to_dict().get('total_price', 0) for sale in sales)
+        # Filter out returned and deleted orders for revenue calculation
+        valid_sales = [sale for sale in sales if sale.to_dict().get('order_status', 'pending') not in ['returned', 'deleted']]
+        total_sales = sum(sale.to_dict().get('total_price', 0) for sale in valid_sales)
         
         return jsonify({
             'year': year,
