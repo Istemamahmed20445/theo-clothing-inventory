@@ -1178,7 +1178,7 @@ def customer_history(search_term):
 
 @app.route('/update_order_status', methods=['POST'])
 def update_order_status():
-    """Update order status (delivered, emergency, returned, deleted)"""
+    """Update order status (pending, delivered, emergency, returned, deleted)"""
     if 'user_id' not in session:
         return jsonify({'error': 'Not authenticated'}), 401
     
@@ -1192,7 +1192,7 @@ def update_order_status():
     if not order_id or not new_status:
         return jsonify({'error': 'Order ID and status are required'}), 400
     
-    if new_status not in ['delivered', 'emergency', 'returned', 'deleted']:
+    if new_status not in ['pending', 'delivered', 'emergency', 'returned', 'deleted']:
         return jsonify({'error': 'Invalid status'}), 400
     
     try:
@@ -1215,6 +1215,7 @@ def update_order_status():
         
         # Log activity
         status_text = {
+            'pending': 'Pending',
             'delivered': 'Delivered',
             'emergency': 'Emergency Delivery',
             'returned': 'Returned',
