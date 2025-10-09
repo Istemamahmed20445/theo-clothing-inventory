@@ -19,7 +19,7 @@
         <form method="GET" class="space-y-4">
             <div class="flex flex-col lg:flex-row lg:items-end lg:space-x-4 space-y-4 lg:space-y-0">
                 <!-- Date Filter -->
-            <div>
+                <div>
                     <label for="date" class="block text-sm font-medium text-gray-700 mb-2">Select Date</label>
                     <div class="flex">
                         <input type="date" id="date" name="date" value="{{ selected_date }}" 
@@ -28,6 +28,18 @@
                                 class="px-4 py-2 bg-primary text-white rounded-r-lg hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-primary transition-colors duration-200">
                             <i class="fas fa-filter mr-2"></i>Filter
                         </button>
+                    </div>
+                </div>
+                
+                <!-- Date Range Filter for Excel Export -->
+                <div>
+                    <label for="date_range" class="block text-sm font-medium text-gray-700 mb-2">Date Range for Export</label>
+                    <div class="flex space-x-2">
+                        <input type="date" id="start_date" name="start_date" 
+                               class="px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary">
+                        <span class="flex items-center text-gray-500">to</span>
+                        <input type="date" id="end_date" name="end_date" 
+                               class="px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary">
                     </div>
                 </div>
                 
@@ -49,6 +61,32 @@
                             <i class="fas fa-times"></i>
                         </a>
                         {% endif %}
+                    </div>
+                </div>
+            </div>
+            
+            <!-- Excel Export Buttons -->
+            <div class="border-t pt-4">
+                <div class="flex flex-col lg:flex-row lg:items-center lg:space-x-4 space-y-4 lg:space-y-0">
+                    <div class="flex-grow">
+                        <h3 class="text-lg font-medium text-gray-900 mb-2">
+                            <i class="fas fa-file-excel mr-2 text-green-600"></i>Export Reports
+                        </h3>
+                        <p class="text-sm text-gray-600">Select date range and choose export type</p>
+                    </div>
+                    <div class="flex flex-col sm:flex-row space-y-2 sm:space-y-0 sm:space-x-3">
+                        <button type="button" id="exportProductionBtn" 
+                                class="inline-flex items-center px-4 py-2 bg-blue-600 text-white text-sm font-medium rounded-lg hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 transition-colors duration-200">
+                            <i class="fas fa-industry mr-2"></i>Production Excel
+                        </button>
+                        <button type="button" id="exportDeliveryBtn" 
+                                class="inline-flex items-center px-4 py-2 bg-green-600 text-white text-sm font-medium rounded-lg hover:bg-green-700 focus:outline-none focus:ring-2 focus:ring-green-500 transition-colors duration-200">
+                            <i class="fas fa-truck mr-2"></i>Delivery Excel
+                        </button>
+                        <button type="button" id="exportSalesBtn" 
+                                class="inline-flex items-center px-4 py-2 bg-red-600 text-white text-sm font-medium rounded-lg hover:bg-red-700 focus:outline-none focus:ring-2 focus:ring-red-500 transition-colors duration-200">
+                            <i class="fas fa-chart-line mr-2"></i>Sales Excel
+                        </button>
                     </div>
                 </div>
             </div>
@@ -831,8 +869,82 @@ function downloadReceiptPDF(orderId) {
     }
 }
 
-// Auto-expand first order for better UX
+// Excel Export Functions
+function exportExcel(exportType) {
+    const startDate = document.getElementById('start_date').value;
+    const endDate = document.getElementById('end_date').value;
+    
+    if (!startDate || !endDate) {
+        alert('Please select both start date and end date for export');
+        return;
+    }
+    
+    if (new Date(startDate) > new Date(endDate)) {
+        alert('Start date cannot be after end date');
+        return;
+    }
+    
+    // Show loading state
+    const button = event.target;
+    const originalText = button.innerHTML;
+    button.innerHTML = '<i class="fas fa-spinner fa-spin mr-2"></i>Generating...';
+    button.disabled = true;
+    
+    // Create download URL
+    let downloadUrl;
+    switch(exportType) {
+        case 'production':
+            downloadUrl = `/export_production_excel?start_date=${startDate}&end_date=${endDate}`;
+            break;
+        case 'delivery':
+            downloadUrl = `/export_delivery_excel?start_date=${startDate}&end_date=${endDate}`;
+            break;
+        case 'sales':
+            downloadUrl = `/export_sales_excel?start_date=${startDate}&end_date=${endDate}`;
+            break;
+        default:
+            alert('Invalid export type');
+            return;
+    }
+    
+    // Create temporary link and trigger download
+    const link = document.createElement('a');
+    link.href = downloadUrl;
+    link.style.display = 'none';
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    
+    // Reset button state after a delay
+    setTimeout(() => {
+        button.innerHTML = originalText;
+        button.disabled = false;
+    }, 2000);
+}
+
+// Export button event listeners
 document.addEventListener('DOMContentLoaded', function() {
+    // Export buttons
+    document.getElementById('exportProductionBtn').addEventListener('click', function() {
+        exportExcel('production');
+    });
+    
+    document.getElementById('exportDeliveryBtn').addEventListener('click', function() {
+        exportExcel('delivery');
+    });
+    
+    document.getElementById('exportSalesBtn').addEventListener('click', function() {
+        exportExcel('sales');
+    });
+    
+    // Set default date range (last 7 days)
+    const today = new Date();
+    const weekAgo = new Date(today.getTime() - 7 * 24 * 60 * 60 * 1000);
+    
+    document.getElementById('end_date').value = today.toISOString().split('T')[0];
+    document.getElementById('start_date').value = weekAgo.toISOString().split('T')[0];
+    
+    // Auto-expand first order for better UX
     const firstOrder = document.querySelector('.order-accordion');
     if (firstOrder) {
         const firstOrderId = firstOrder.querySelector('.order-header').getAttribute('onclick').match(/'([^']+)'/)[1];

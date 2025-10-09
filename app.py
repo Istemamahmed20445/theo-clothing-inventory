@@ -4,7 +4,10 @@ from firebase_admin import credentials, firestore, storage
 from google.cloud.firestore_v1 import FieldFilter
 import os
 from datetime import datetime
-# import pandas as pd  # Temporarily disabled due to Python 3.13 compatibility
+import pandas as pd
+import matplotlib.pyplot as plt
+import matplotlib
+matplotlib.use('Agg')  # Use non-interactive backend
 import qrcode
 import barcode
 from barcode.writer import ImageWriter
@@ -2444,6 +2447,408 @@ def api_compare_months():
             'change_percent': round(change_percent, 2),
             'change_amount': sales2 - sales1
         })
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+
+# Excel Export Routes
+@app.route('/export_production_excel')
+def export_production_excel():
+    try:
+        start_date = request.args.get('start_date')
+        end_date = request.args.get('end_date')
+        
+        if not start_date or not end_date:
+            return jsonify({'error': 'Start date and end date are required'}), 400
+        
+        # Convert dates to datetime objects
+        start_dt = datetime.strptime(start_date, '%Y-%m-%d')
+        end_dt = datetime.strptime(end_date, '%Y-%m-%d')
+        
+        # Query products sent for sale within date range
+        products_ref = db.collection('products')
+        products = []
+        
+        for doc in products_ref.stream():
+            product_data = doc.to_dict()
+            product_data['id'] = doc.id
+            
+            # Check if product was created within date range
+            if 'created_at' in product_data:
+                created_at = product_data['created_at']
+                if isinstance(created_at, str):
+                    created_at = datetime.fromisoformat(created_at.replace('Z', '+00:00'))
+                elif hasattr(created_at, 'timestamp'):
+                    created_at = datetime.fromtimestamp(created_at.timestamp())
+                
+                if start_dt <= created_at <= end_dt:
+                    # Get category, size, and color names
+                    category_name = get_name_from_id('categories', product_data.get('category'))
+                    size_name = get_name_from_id('sizes', product_data.get('size'))
+                    color_name = get_name_from_id('colors', product_data.get('color'))
+                    
+                    products.append({
+                        'Product Name': product_data.get('name', ''),
+                        'Size': size_name,
+                        'Color': color_name,
+                        'Quantity': product_data.get('quantity', 0),
+                        'Date Sent': created_at.strftime('%Y-%m-%d')
+                    })
+        
+        # Create DataFrame
+        df = pd.DataFrame(products)
+        
+        # Create Excel file in memory
+        output = BytesIO()
+        with pd.ExcelWriter(output, engine='openpyxl') as writer:
+            df.to_excel(writer, sheet_name='Production Report', index=False)
+            
+            # Get the workbook and worksheet
+            workbook = writer.book
+            worksheet = writer.sheets['Production Report']
+            
+            # Style the header
+            from openpyxl.styles import Font, PatternFill, Alignment
+            header_font = Font(bold=True, color="FFFFFF")
+            header_fill = PatternFill(start_color="366092", end_color="366092", fill_type="solid")
+            
+            for cell in worksheet[1]:
+                cell.font = header_font
+                cell.fill = header_fill
+                cell.alignment = Alignment(horizontal="center")
+            
+            # Auto-adjust column widths
+            for column in worksheet.columns:
+                max_length = 0
+                column_letter = column[0].column_letter
+                for cell in column:
+                    try:
+                        if len(str(cell.value)) > max_length:
+                            max_length = len(str(cell.value))
+                    except:
+                        pass
+                adjusted_width = min(max_length + 2, 50)
+                worksheet.column_dimensions[column_letter].width = adjusted_width
+        
+        output.seek(0)
+        
+        # Generate filename
+        filename = f"Production_Report_{start_date}_to_{end_date}.xlsx"
+        
+        return send_file(
+            output,
+            as_attachment=True,
+            download_name=filename,
+            mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+        )
+        
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+
+@app.route('/export_delivery_excel')
+def export_delivery_excel():
+    try:
+        start_date = request.args.get('start_date')
+        end_date = request.args.get('end_date')
+        
+        if not start_date or not end_date:
+            return jsonify({'error': 'Start date and end date are required'}), 400
+        
+        # Convert dates to datetime objects
+        start_dt = datetime.strptime(start_date, '%Y-%m-%d')
+        end_dt = datetime.strptime(end_date, '%Y-%m-%d')
+        
+        # Query delivered orders within date range
+        sales_ref = db.collection('sales')
+        delivered_orders = []
+        
+        # Get all sales records
+        sales_query = sales_ref.where(filter=FieldFilter('status', '==', 'delivered')).stream()
+        
+        for doc in sales_query:
+            sale_data = doc.to_dict()
+            sale_data['id'] = doc.id
+            
+            # Check if order was delivered within date range
+            if 'status_updated_at' in sale_data:
+                delivered_at = sale_data['status_updated_at']
+                if isinstance(delivered_at, str):
+                    delivered_at = datetime.fromisoformat(delivered_at.replace('Z', '+00:00'))
+                elif hasattr(delivered_at, 'timestamp'):
+                    delivered_at = datetime.fromtimestamp(delivered_at.timestamp())
+                
+                if start_dt <= delivered_at <= end_dt:
+                    # Get product details
+                    product_name = sale_data.get('product_name', '')
+                    size_name = get_name_from_id('sizes', sale_data.get('size'))
+                    color_name = get_name_from_id('colors', sale_data.get('color'))
+                    
+                    # Determine delivery type
+                    delivery_option = sale_data.get('delivery_option', 'no_delivery')
+                    delivery_type = 'Inside Dhaka' if delivery_option == 'inside_dhaka' else 'Outside Dhaka' if delivery_option == 'outside_dhaka' else 'Pickup'
+                    
+                    delivered_orders.append({
+                        'Customer Name': sale_data.get('customer_name', ''),
+                        'Phone': sale_data.get('customer_phone', ''),
+                        'Address': sale_data.get('customer_address', ''),
+                        'Delivery Type': delivery_type,
+                        'Product': f"{product_name} ({size_name}, {color_name})",
+                        'Quantity': sale_data.get('quantity', 0),
+                        'Order Date': sale_data.get('created_at', '').strftime('%Y-%m-%d') if hasattr(sale_data.get('created_at'), 'strftime') else str(sale_data.get('created_at', '')),
+                        'Delivered Date': delivered_at.strftime('%Y-%m-%d'),
+                        'Total Amount': sale_data.get('total_price', 0)
+                    })
+        
+        # Create DataFrame
+        df = pd.DataFrame(delivered_orders)
+        
+        # Create Excel file in memory
+        output = BytesIO()
+        with pd.ExcelWriter(output, engine='openpyxl') as writer:
+            df.to_excel(writer, sheet_name='Delivery Report', index=False)
+            
+            # Get the workbook and worksheet
+            workbook = writer.book
+            worksheet = writer.sheets['Delivery Report']
+            
+            # Style the header
+            from openpyxl.styles import Font, PatternFill, Alignment
+            header_font = Font(bold=True, color="FFFFFF")
+            header_fill = PatternFill(start_color="28a745", end_color="28a745", fill_type="solid")
+            
+            for cell in worksheet[1]:
+                cell.font = header_font
+                cell.fill = header_fill
+                cell.alignment = Alignment(horizontal="center")
+            
+            # Auto-adjust column widths
+            for column in worksheet.columns:
+                max_length = 0
+                column_letter = column[0].column_letter
+                for cell in column:
+                    try:
+                        if len(str(cell.value)) > max_length:
+                            max_length = len(str(cell.value))
+                    except:
+                        pass
+                adjusted_width = min(max_length + 2, 50)
+                worksheet.column_dimensions[column_letter].width = adjusted_width
+        
+        output.seek(0)
+        
+        # Generate filename
+        filename = f"Delivery_Report_{start_date}_to_{end_date}.xlsx"
+        
+        return send_file(
+            output,
+            as_attachment=True,
+            download_name=filename,
+            mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+        )
+        
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+
+@app.route('/export_sales_excel')
+def export_sales_excel():
+    try:
+        start_date = request.args.get('start_date')
+        end_date = request.args.get('end_date')
+        
+        if not start_date or not end_date:
+            return jsonify({'error': 'Start date and end date are required'}), 400
+        
+        # Convert dates to datetime objects
+        start_dt = datetime.strptime(start_date, '%Y-%m-%d')
+        end_dt = datetime.strptime(end_date, '%Y-%m-%d')
+        
+        # Query all sales within date range
+        sales_ref = db.collection('sales')
+        sales_data = []
+        product_sales = {}  # For chart data
+        
+        # Get all sales records
+        sales_query = sales_ref.stream()
+        
+        for doc in sales_query:
+            sale_data = doc.to_dict()
+            sale_data['id'] = doc.id
+            
+            # Check if order was created within date range
+            if 'created_at' in sale_data:
+                created_at = sale_data['created_at']
+                if isinstance(created_at, str):
+                    created_at = datetime.fromisoformat(created_at.replace('Z', '+00:00'))
+                elif hasattr(created_at, 'timestamp'):
+                    created_at = datetime.fromtimestamp(created_at.timestamp())
+                
+                if start_dt <= created_at <= end_dt:
+                    # Get product details
+                    product_name = sale_data.get('product_name', '')
+                    size_name = get_name_from_id('sizes', sale_data.get('size'))
+                    color_name = get_name_from_id('colors', sale_data.get('color'))
+                    
+                    # Track product sales for chart
+                    if product_name not in product_sales:
+                        product_sales[product_name] = 0
+                    product_sales[product_name] += sale_data.get('quantity', 0)
+                    
+                    # Determine delivery type
+                    delivery_option = sale_data.get('delivery_option', 'no_delivery')
+                    delivery_type = 'Inside Dhaka' if delivery_option == 'inside_dhaka' else 'Outside Dhaka' if delivery_option == 'outside_dhaka' else 'Pickup'
+                    
+                    sales_data.append({
+                        'Order ID': sale_data.get('order_id', ''),
+                        'Customer Name': sale_data.get('customer_name', ''),
+                        'Phone': sale_data.get('customer_phone', ''),
+                        'Address': sale_data.get('customer_address', ''),
+                        'Product': f"{product_name} ({size_name}, {color_name})",
+                        'Quantity': sale_data.get('quantity', 0),
+                        'Unit Price': sale_data.get('unit_price', 0),
+                        'Total Price': sale_data.get('total_price', 0),
+                        'Order Date': created_at.strftime('%Y-%m-%d'),
+                        'Status': sale_data.get('status', 'pending').title(),
+                        'Delivery Type': delivery_type,
+                        'Advance Payment': sale_data.get('advance_payment', 0),
+                        'Remaining Amount': sale_data.get('remaining_amount', 0)
+                    })
+        
+        # Create DataFrame
+        df = pd.DataFrame(sales_data)
+        
+        # Create Excel file in memory
+        output = BytesIO()
+        with pd.ExcelWriter(output, engine='openpyxl') as writer:
+            # Main sales data sheet
+            df.to_excel(writer, sheet_name='Sales Report', index=False)
+            
+            # Get the workbook and worksheet
+            workbook = writer.book
+            worksheet = writer.sheets['Sales Report']
+            
+            # Style the header
+            from openpyxl.styles import Font, PatternFill, Alignment
+            header_font = Font(bold=True, color="FFFFFF")
+            header_fill = PatternFill(start_color="dc3545", end_color="dc3545", fill_type="solid")
+            
+            for cell in worksheet[1]:
+                cell.font = header_font
+                cell.fill = header_fill
+                cell.alignment = Alignment(horizontal="center")
+            
+            # Auto-adjust column widths
+            for column in worksheet.columns:
+                max_length = 0
+                column_letter = column[0].column_letter
+                for cell in column:
+                    try:
+                        if len(str(cell.value)) > max_length:
+                            max_length = len(str(cell.value))
+                    except:
+                        pass
+                adjusted_width = min(max_length + 2, 50)
+                worksheet.column_dimensions[column_letter].width = adjusted_width
+            
+            # Create product sales summary sheet
+            if product_sales:
+                product_df = pd.DataFrame(list(product_sales.items()), columns=['Product', 'Total Quantity Sold'])
+                product_df = product_df.sort_values('Total Quantity Sold', ascending=False)
+                product_df.to_excel(writer, sheet_name='Product Summary', index=False)
+                
+                # Style the product summary sheet
+                product_worksheet = writer.sheets['Product Summary']
+                for cell in product_worksheet[1]:
+                    cell.font = header_font
+                    cell.fill = PatternFill(start_color="17a2b8", end_color="17a2b8", fill_type="solid")
+                    cell.alignment = Alignment(horizontal="center")
+                
+                # Auto-adjust column widths for product summary
+                for column in product_worksheet.columns:
+                    max_length = 0
+                    column_letter = column[0].column_letter
+                    for cell in column:
+                        try:
+                            if len(str(cell.value)) > max_length:
+                                max_length = len(str(cell.value))
+                        except:
+                            pass
+                    adjusted_width = min(max_length + 2, 50)
+                    product_worksheet.column_dimensions[column_letter].width = adjusted_width
+                
+                # Create charts for top selling products
+                try:
+                    # Create bar chart for top 10 products
+                    plt.figure(figsize=(12, 8))
+                    top_products = product_df.head(10)
+                    
+                    # Bar chart
+                    plt.subplot(2, 1, 1)
+                    bars = plt.bar(range(len(top_products)), top_products['Total Quantity Sold'], 
+                                 color='skyblue', edgecolor='navy', alpha=0.7)
+                    plt.title('Top 10 Products by Quantity Sold', fontsize=14, fontweight='bold')
+                    plt.xlabel('Products', fontsize=12)
+                    plt.ylabel('Quantity Sold', fontsize=12)
+                    plt.xticks(range(len(top_products)), top_products['Product'], rotation=45, ha='right')
+                    
+                    # Add value labels on bars
+                    for i, bar in enumerate(bars):
+                        height = bar.get_height()
+                        plt.text(bar.get_x() + bar.get_width()/2., height + 0.1,
+                                f'{int(height)}', ha='center', va='bottom', fontsize=10)
+                    
+                    plt.grid(True, alpha=0.3)
+                    plt.tight_layout()
+                    
+                    # Pie chart for top 5 products
+                    plt.subplot(2, 1, 2)
+                    top_5 = product_df.head(5)
+                    other_total = product_df.iloc[5:]['Total Quantity Sold'].sum() if len(product_df) > 5 else 0
+                    
+                    if other_total > 0:
+                        pie_data = list(top_5['Total Quantity Sold']) + [other_total]
+                        pie_labels = list(top_5['Product']) + ['Others']
+                    else:
+                        pie_data = list(top_5['Total Quantity Sold'])
+                        pie_labels = list(top_5['Product'])
+                    
+                    colors = ['#ff9999', '#66b3ff', '#99ff99', '#ffcc99', '#ff99cc', '#c2c2f0']
+                    plt.pie(pie_data, labels=pie_labels, autopct='%1.1f%%', colors=colors[:len(pie_data)])
+                    plt.title('Product Sales Distribution (Top 5)', fontsize=14, fontweight='bold')
+                    
+                    plt.tight_layout()
+                    
+                    # Save chart to BytesIO
+                    chart_buffer = BytesIO()
+                    plt.savefig(chart_buffer, format='png', dpi=300, bbox_inches='tight')
+                    chart_buffer.seek(0)
+                    
+                    # Add chart to Excel
+                    from openpyxl.drawing.image import Image as ExcelImage
+                    chart_image = ExcelImage(chart_buffer)
+                    chart_image.width = 600
+                    chart_image.height = 400
+                    
+                    # Insert chart after the data
+                    chart_row = len(product_df) + 3
+                    product_worksheet.add_image(chart_image, f'A{chart_row}')
+                    
+                    plt.close()
+                    
+                except Exception as chart_error:
+                    print(f"Chart generation error: {chart_error}")
+                    # Continue without charts if there's an error
+        
+        output.seek(0)
+        
+        # Generate filename
+        filename = f"Sales_Report_{start_date}_to_{end_date}.xlsx"
+        
+        return send_file(
+            output,
+            as_attachment=True,
+            download_name=filename,
+            mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+        )
+        
     except Exception as e:
         return jsonify({'error': str(e)}), 500
 
