@@ -2892,15 +2892,35 @@ def export_production_excel():
             # Try to get date from various fields
             sale_date = None
             
-            # Check created_at first
-            created_at = sale_data.get('created_at')
-            if created_at:
-                if hasattr(created_at, 'timestamp'):
-                    sale_date = datetime.fromtimestamp(created_at.timestamp())
-                elif isinstance(created_at, str):
-                    sale_date = datetime.fromisoformat(created_at.replace('Z', '+00:00'))
+            # Check sale_date first (most reliable for new records)
+            sale_date_field = sale_data.get('sale_date')
+            if sale_date_field:
+                if hasattr(sale_date_field, 'timestamp'):
+                    sale_date = datetime.fromtimestamp(sale_date_field.timestamp())
+                elif isinstance(sale_date_field, str):
+                    sale_date = datetime.fromisoformat(sale_date_field.replace('Z', '+00:00'))
             
-            # If no created_at, try timestamp field
+            # If no sale_date, try to extract from order_id
+            if not sale_date:
+                order_id = sale_data.get('order_id', '')
+                if order_id.startswith('ORDER'):
+                    try:
+                        # Extract date from order_id format: ORDER20251009150400
+                        date_str = order_id[5:13]  # Extract YYYYMMDD
+                        sale_date = datetime.strptime(date_str, '%Y%m%d')
+                    except (ValueError, IndexError):
+                        pass
+            
+            # If still no date, try created_at
+            if not sale_date:
+                created_at = sale_data.get('created_at')
+                if created_at:
+                    if hasattr(created_at, 'timestamp'):
+                        sale_date = datetime.fromtimestamp(created_at.timestamp())
+                    elif isinstance(created_at, str):
+                        sale_date = datetime.fromisoformat(created_at.replace('Z', '+00:00'))
+            
+            # If still no date, try timestamp field
             if not sale_date:
                 timestamp = sale_data.get('timestamp')
                 if timestamp:
@@ -2908,15 +2928,6 @@ def export_production_excel():
                         sale_date = datetime.fromtimestamp(timestamp.timestamp())
                     elif isinstance(timestamp, str):
                         sale_date = datetime.fromisoformat(timestamp.replace('Z', '+00:00'))
-            
-            # If still no date, try order_date
-            if not sale_date:
-                order_date = sale_data.get('order_date')
-                if order_date:
-                    if hasattr(order_date, 'timestamp'):
-                        sale_date = datetime.fromtimestamp(order_date.timestamp())
-                    elif isinstance(order_date, str):
-                        sale_date = datetime.fromisoformat(order_date.replace('Z', '+00:00'))
             
             # If we have a date, check if it matches the selected date
             if sale_date:
