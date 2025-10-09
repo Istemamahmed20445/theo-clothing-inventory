@@ -1187,6 +1187,123 @@ def customer_history(search_term):
             'history': []
         })
 
+@app.route('/update_item_status', methods=['POST'])
+def update_item_status():
+    """Update individual item status (return/unreturn)"""
+    try:
+        data = request.get_json()
+        sale_id = data.get('sale_id')
+        new_status = data.get('status')  # 'returned' or 'sold'
+        
+        if not sale_id or not new_status:
+            return jsonify({'success': False, 'error': 'Missing required fields'}), 400
+        
+        # Get the sale record
+        sale_ref = db.collection('sales').document(sale_id)
+        sale_doc = sale_ref.get()
+        
+        if not sale_doc.exists:
+            return jsonify({'success': False, 'error': 'Sale record not found'}), 404
+        
+        sale_data = sale_doc.to_dict()
+        
+        # Update the item status
+        sale_ref.update({
+            'item_status': new_status,
+            'item_status_updated_at': datetime.now(),
+            'item_status_updated_by': session.get('username', 'admin')
+        })
+        
+        # Handle inventory restoration for returned items
+        if new_status == 'returned':
+            # Restore inventory
+            product_id = sale_data.get('product_id')
+            size = sale_data.get('size')
+            color = sale_data.get('color')
+            quantity = sale_data.get('quantity', 0)
+            
+            if product_id:
+                # Get current inventory
+                product_ref = db.collection('products').document(product_id)
+                product_doc = product_ref.get()
+                
+                if product_doc.exists:
+                    product_data = product_doc.to_dict()
+                    current_stock = product_data.get('stock', 0)
+                    
+                    # Restore the returned quantity
+                    new_stock = current_stock + quantity
+                    product_ref.update({'stock': new_stock})
+                    
+                    # Log inventory activity
+                    db.collection('activities').add({
+                        'type': 'inventory_restored',
+                        'product_id': product_id,
+                        'product_name': product_data.get('name', ''),
+                        'quantity': quantity,
+                        'reason': 'Item returned',
+                        'previous_stock': current_stock,
+                        'new_stock': new_stock,
+                        'timestamp': datetime.now(),
+                        'user': session.get('username', 'admin')
+                    })
+        
+        # Handle inventory deduction for unreturned items
+        elif new_status == 'sold':
+            # Deduct inventory (reverse the restoration)
+            product_id = sale_data.get('product_id')
+            size = sale_data.get('size')
+            color = sale_data.get('color')
+            quantity = sale_data.get('quantity', 0)
+            
+            if product_id:
+                # Get current inventory
+                product_ref = db.collection('products').document(product_id)
+                product_doc = product_ref.get()
+                
+                if product_doc.exists:
+                    product_data = product_doc.to_dict()
+                    current_stock = product_data.get('stock', 0)
+                    
+                    # Deduct the quantity (ensure stock doesn't go negative)
+                    new_stock = max(0, current_stock - quantity)
+                    product_ref.update({'stock': new_stock})
+                    
+                    # Log inventory activity
+                    db.collection('activities').add({
+                        'type': 'inventory_deducted',
+                        'product_id': product_id,
+                        'product_name': product_data.get('name', ''),
+                        'quantity': quantity,
+                        'reason': 'Item unreturned',
+                        'previous_stock': current_stock,
+                        'new_stock': new_stock,
+                        'timestamp': datetime.now(),
+                        'user': session.get('username', 'admin')
+                    })
+        
+        # Log the status change
+        db.collection('activities').add({
+            'type': 'item_status_changed',
+            'sale_id': sale_id,
+            'order_id': sale_data.get('order_id', ''),
+            'product_name': sale_data.get('product_name', ''),
+            'previous_status': sale_data.get('item_status', 'sold'),
+            'new_status': new_status,
+            'timestamp': datetime.now(),
+            'user': session.get('username', 'admin')
+        })
+        
+        return jsonify({
+            'success': True,
+            'message': f'Item status updated to {new_status}',
+            'sale_id': sale_id
+        })
+        
+    except Exception as e:
+        print(f"Error in update_item_status: {str(e)}")
+        return jsonify({'success': False, 'error': str(e)}), 500
+
 @app.route('/update_order_status', methods=['POST'])
 def update_order_status():
     """Update order status (pending, delivered, emergency, returned, deleted)"""
@@ -2067,8 +2184,11 @@ def export_sales_analytics():
                     'Status': sale_data.get('order_status', 'pending')
                 }
                 
-                # Categorize by status
-                if sale_data.get('order_status') == 'returned':
+                # Categorize by status - check both order status and item status
+                order_status = sale_data.get('order_status', 'pending')
+                item_status = sale_data.get('item_status', 'sold')
+                
+                if order_status == 'returned' or item_status == 'returned':
                     returned_items.append(item_data)
                 else:
                     sold_items.append(item_data)
@@ -2769,7 +2889,10 @@ def sales_orders():
             'color_name': color_name,
             'quantity': sale_data.get('quantity', 1),
             'unit_price': sale_data.get('unit_price', 0),
-            'total_price': sale_data.get('total_price', 0)
+            'total_price': sale_data.get('total_price', 0),
+            'item_status': sale_data.get('item_status', 'sold'),
+            'item_status_updated_at': sale_data.get('item_status_updated_at'),
+            'item_status_updated_by': sale_data.get('item_status_updated_by', '')
         })
         
         # Update order total
@@ -2934,7 +3057,14 @@ def api_daily_sales(date):
         
         # Filter out returned and deleted orders for revenue calculation
         valid_sales = [sale for sale in sales if sale.to_dict().get('order_status', 'pending') not in ['returned', 'deleted']]
-        total_sales = sum(sale.to_dict().get('total_price', 0) for sale in valid_sales)
+        
+        # Further filter out individual returned items
+        total_sales = 0
+        for sale in valid_sales:
+            sale_data = sale.to_dict()
+            item_status = sale_data.get('item_status', 'sold')
+            if item_status != 'returned':
+                total_sales += sale_data.get('total_price', 0)
         
         return jsonify({
             'date': date,
@@ -2969,7 +3099,14 @@ def api_monthly_sales(year, month):
         
         # Filter out returned and deleted orders for revenue calculation
         valid_sales = [sale for sale in sales if sale.to_dict().get('order_status', 'pending') not in ['returned', 'deleted']]
-        total_sales = sum(sale.to_dict().get('total_price', 0) for sale in valid_sales)
+        
+        # Further filter out individual returned items
+        total_sales = 0
+        for sale in valid_sales:
+            sale_data = sale.to_dict()
+            item_status = sale_data.get('item_status', 'sold')
+            if item_status != 'returned':
+                total_sales += sale_data.get('total_price', 0)
         
         return jsonify({
             'year': year,
@@ -3193,18 +3330,24 @@ def export_production_excel():
                 selected_date_obj = selected_dt.date()
                 
                 if sale_date_obj == selected_date_obj:
-                    # Get product details
-                    product_name = sale_data.get('product_name', '')
-                    size_name = get_name_from_id('sizes', sale_data.get('size'))
-                    color_name = get_name_from_id('colors', sale_data.get('color'))
+                    # Check if item is not returned
+                    item_status = sale_data.get('item_status', 'sold')
+                    order_status = sale_data.get('order_status', 'pending')
                     
-                    sold_items.append({
-                        'Product Name': product_name,
-                        'Size': size_name,
-                        'Color': color_name,
-                        'Quantity Sold': sale_data.get('quantity', 0),
-                        'Date Sold': sale_date.strftime('%Y-%m-%d')
-                    })
+                    # Only include items that are not returned
+                    if item_status != 'returned' and order_status != 'returned':
+                        # Get product details
+                        product_name = sale_data.get('product_name', '')
+                        size_name = get_name_from_id('sizes', sale_data.get('size'))
+                        color_name = get_name_from_id('colors', sale_data.get('color'))
+                        
+                        sold_items.append({
+                            'Product Name': product_name,
+                            'Size': size_name,
+                            'Color': color_name,
+                            'Quantity Sold': sale_data.get('quantity', 0),
+                            'Date Sold': sale_date.strftime('%Y-%m-%d')
+                        })
         
         
         # Create DataFrame

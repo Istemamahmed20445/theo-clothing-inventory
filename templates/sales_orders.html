@@ -237,11 +237,13 @@
                                             <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Quantity</th>
                                             <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Unit Price</th>
                                             <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Total</th>
+                                            <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Status</th>
+                                            <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Actions</th>
                                         </tr>
                                     </thead>
                                     <tbody class="divide-y divide-gray-200">
                                         {% for item in order.order_items %}
-                                        <tr class="hover:bg-gray-50">
+                                        <tr class="hover:bg-gray-50" data-sale-id="{{ item.id }}">
                                             <td class="px-4 py-3">
                                                 <div class="text-sm font-medium text-gray-900">{{ item.product_name }}</div>
                         </td>
@@ -277,8 +279,32 @@
                         </td>
                                             <td class="px-4 py-3 text-sm font-medium text-gray-900">
                                                 ৳{{ "%.2f"|format(item.total_price) }}
-                        </td>
-                    </tr>
+                                            </td>
+                                            <td class="px-4 py-3 text-sm item-status-badge">
+                                                {% if item.item_status == 'returned' %}
+                                                <span class="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-red-100 text-red-800">
+                                                    <i class="fas fa-undo mr-1"></i>Returned Item {{ loop.index }}
+                                                </span>
+                                                {% else %}
+                                                <span class="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-green-100 text-green-800">
+                                                    <i class="fas fa-check mr-1"></i>Sold
+                                                </span>
+                                                {% endif %}
+                                            </td>
+                                            <td class="px-4 py-3 text-sm item-action-button">
+                                                {% if item.item_status == 'returned' %}
+                                                <button onclick="updateItemStatus('{{ item.id }}', 'sold')" 
+                                                        class="inline-flex items-center px-2 py-1 text-xs font-medium text-green-600 hover:text-green-800 hover:bg-green-50 rounded">
+                                                    <i class="fas fa-check mr-1"></i>Mark as Sold
+                                                </button>
+                                                {% else %}
+                                                <button onclick="updateItemStatus('{{ item.id }}', 'returned')" 
+                                                        class="inline-flex items-center px-2 py-1 text-xs font-medium text-red-600 hover:text-red-800 hover:bg-red-50 rounded">
+                                                    <i class="fas fa-undo mr-1"></i>Return Item
+                                                </button>
+                                                {% endif %}
+                                            </td>
+                                        </tr>
                     {% endfor %}
                 </tbody>
             </table>
@@ -534,6 +560,73 @@ function deleteOrder(orderId) {
         hideLoadingState(orderId);
         alert('An error occurred while deleting the order');
     });
+}
+
+// Individual item status update
+function updateItemStatus(saleId, newStatus) {
+    if (!confirm(`Are you sure you want to mark this item as ${newStatus}?`)) {
+        return;
+    }
+    
+    fetch('/update_item_status', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+            sale_id: saleId,
+            status: newStatus
+        })
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            // Update the UI immediately
+            updateItemStatusUI(saleId, newStatus);
+            alert(`Item status updated to ${newStatus}`);
+            
+            // Reload the page to update dashboard calculations
+            setTimeout(() => {
+                window.location.reload();
+            }, 1000);
+        } else {
+            alert('Error: ' + data.error);
+        }
+    })
+    .catch(error => {
+        console.error('Error:', error);
+        alert('An error occurred while updating item status');
+    });
+}
+
+// Update individual item UI
+function updateItemStatusUI(saleId, newStatus) {
+    const itemRow = document.querySelector(`tr[data-sale-id="${saleId}"]`);
+    if (!itemRow) return;
+    
+    // Update status badge
+    const statusCell = itemRow.querySelector('.item-status-badge');
+    if (statusCell) {
+        // Get the item index from the row position
+        const allRows = Array.from(itemRow.parentNode.children);
+        const itemIndex = allRows.indexOf(itemRow) + 1;
+        
+        if (newStatus === 'returned') {
+            statusCell.innerHTML = '<span class="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-red-100 text-red-800"><i class="fas fa-undo mr-1"></i>Returned Item ' + itemIndex + '</span>';
+        } else {
+            statusCell.innerHTML = '<span class="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-green-100 text-green-800"><i class="fas fa-check mr-1"></i>Sold</span>';
+        }
+    }
+    
+    // Update action button
+    const actionCell = itemRow.querySelector('.item-action-button');
+    if (actionCell) {
+        if (newStatus === 'returned') {
+            actionCell.innerHTML = '<button onclick="updateItemStatus(\'' + saleId + '\', \'sold\')" class="inline-flex items-center px-2 py-1 text-xs font-medium text-green-600 hover:text-green-800 hover:bg-green-50 rounded"><i class="fas fa-check mr-1"></i>Mark as Sold</button>';
+        } else {
+            actionCell.innerHTML = '<button onclick="updateItemStatus(\'' + saleId + '\', \'returned\')" class="inline-flex items-center px-2 py-1 text-xs font-medium text-red-600 hover:text-red-800 hover:bg-red-50 rounded"><i class="fas fa-undo mr-1"></i>Return Item</button>';
+        }
+    }
 }
 
 // OPTIMIZATION: Update UI without page reload
