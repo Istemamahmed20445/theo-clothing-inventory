@@ -2122,6 +2122,24 @@ def export_delivery_route():
                         'Order Note': '',  # Empty for grouping
                         'Delivery Date': ''  # Empty for grouping
                     })
+                
+                # Add blank row after each order for better readability
+                formatted_delivery_list.append({
+                    'Order ID': '',  # Empty row
+                    'Customer Name': '',  # Empty row
+                    'Phone': '',  # Empty row
+                    'Address': '',  # Empty row
+                    'Product': '',  # Empty row
+                    'Size': '',  # Empty row
+                    'Color': '',  # Empty row
+                    'Quantity': '',  # Empty row
+                    'Delivery Type': '',  # Empty row
+                    'Total Amount': '',  # Empty row
+                    'Advance Payment': '',  # Empty row
+                    'Remaining Amount': '',  # Empty row
+                    'Order Note': '',  # Empty row
+                    'Delivery Date': ''  # Empty row
+                })
         
         # Create Excel file with multiple sheets
         output = BytesIO()
