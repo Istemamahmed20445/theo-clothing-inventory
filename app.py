@@ -1018,6 +1018,7 @@ def create_cart_sale():
     customer_name = data.get('customer_name', '').strip()
     customer_phone = data.get('customer_phone', '').strip()
     customer_address = data.get('customer_address', '').strip()
+    order_note = data.get('order_note', '').strip()
     delivery_option = data.get('delivery_option', 'no_delivery')
     delivery_charge = float(data.get('delivery_charge', 0))
     items = data.get('items', [])
@@ -1061,6 +1062,7 @@ def create_cart_sale():
                 'customer_name': customer_name,
                 'customer_phone': customer_phone,
                 'customer_address': customer_address,
+                'order_note': order_note,
                 'delivery_option': delivery_option,
                 'delivery_charge': delivery_charge,
                 'subtotal': float(subtotal),
@@ -1092,9 +1094,10 @@ def create_cart_sale():
         
         # Log activity
         delivery_text = f" (Delivery: {delivery_option.replace('_', ' ').title()})" if delivery_charge > 0 else " (Pickup)"
+        note_text = f" [Note: {order_note[:50]}...]" if order_note and len(order_note) > 50 else f" [Note: {order_note}]" if order_note else ""
         activity_data = {
             'action': 'Multi-Item Sale Created',
-            'details': f"Order {order_id}: {len(items)} items for {customer_name} - Subtotal: ৳{subtotal:.2f}, Delivery: ৳{delivery_charge:.2f}, Total: ৳{order_total:.2f}{delivery_text}",
+            'details': f"Order {order_id}: {len(items)} items for {customer_name} - Subtotal: ৳{subtotal:.2f}, Delivery: ৳{delivery_charge:.2f}, Total: ৳{order_total:.2f}{delivery_text}{note_text}",
             'user_id': session['user_id'],
             'username': session['username'],
             'timestamp': datetime.now()

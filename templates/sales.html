@@ -46,6 +46,15 @@
                            placeholder="Enter customer address">
                 </div>
             </div>
+            
+            <!-- Order Note -->
+            <div class="mt-4">
+                <label for="orderNote" class="block text-sm font-medium text-gray-700 mb-2">Order Note (Optional)</label>
+                <textarea id="orderNote" name="order_note" rows="3"
+                          class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary"
+                          placeholder="Add any special instructions or notes for this order..."></textarea>
+                <p class="text-xs text-gray-500 mt-1">Special delivery instructions, gift messages, or other notes</p>
+            </div>
         </form>
     </div>
 
@@ -413,6 +422,7 @@ function checkout() {
     const customerName = document.getElementById('customerName').value.trim();
     const customerPhone = document.getElementById('customerPhone').value.trim();
     const customerAddress = document.getElementById('customerAddress').value.trim();
+    const orderNote = document.getElementById('orderNote').value.trim();
     const deliveryOption = document.getElementById('deliveryOption').value;
     const deliveryCharge = parseFloat(document.getElementById('deliveryCharge').value) || 0;
     
@@ -435,6 +445,7 @@ function checkout() {
         customer_name: customerName,
         customer_phone: customerPhone,
         customer_address: customerAddress,
+        order_note: orderNote,
         delivery_option: deliveryOption,
         delivery_charge: deliveryCharge,
         items: cart,
@@ -459,6 +470,7 @@ function checkout() {
             cart = [];
             updateCartDisplay();
             document.getElementById('customerForm').reset();
+            document.getElementById('orderNote').value = '';
             document.getElementById('customerHistory').classList.add('hidden');
             
             // Show order details
