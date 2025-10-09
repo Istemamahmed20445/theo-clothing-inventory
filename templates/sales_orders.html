@@ -73,7 +73,7 @@
                                                 ৳{{ "%.2f"|format(order.order_total) }}
                                             </div>
                                             <div class="text-sm text-gray-500">
-                                                {{ order.items|length }} item{{ 's' if order.items|length != 1 else '' }}
+                                                {{ order.order_items|count }} item{{ 's' if order.order_items|count != 1 else '' }}
                                             </div>
                                         </div>
                                     </div>
@@ -152,7 +152,7 @@
                         <!-- Order Items -->
                         <div class="mb-6">
                             <h4 class="text-md font-semibold text-gray-900 mb-3">
-                                <i class="fas fa-shopping-bag mr-2"></i>Order Items ({{ order.items|length }})
+                                <i class="fas fa-shopping-bag mr-2"></i>Order Items ({{ order.order_items|count }})
                             </h4>
                             <div class="overflow-x-auto">
                                 <table class="min-w-full bg-white rounded-lg border">
@@ -166,7 +166,7 @@
                                         </tr>
                                     </thead>
                                     <tbody class="divide-y divide-gray-200">
-                                        {% for item in order.items %}
+                                        {% for item in order.order_items %}
                                         <tr class="hover:bg-gray-50">
                                             <td class="px-4 py-3">
                                                 <div class="text-sm font-medium text-gray-900">{{ item.product_name }}</div>

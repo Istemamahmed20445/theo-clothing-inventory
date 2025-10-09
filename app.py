@@ -1205,12 +1205,12 @@ def sales_orders():
                 'subtotal': sale_data.get('subtotal', 0),
                 'sale_date': sale_data.get('sale_date'),
                 'created_by': sale_data.get('created_by', ''),
-                'items': [],
+                'order_items': [],
                 'order_total': 0
             }
         
         # Add item to order
-        orders[order_id]['items'].append({
+        orders[order_id]['order_items'].append({
             'id': sale.id,
             'product_name': sale_data.get('product_name', 'Unknown'),
             'category': sale_data.get('category', ''),
