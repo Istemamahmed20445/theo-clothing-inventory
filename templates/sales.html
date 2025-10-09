@@ -283,6 +283,9 @@ function updateDeliveryCharge() {
         document.getElementById('deliveryCharge').value = '0';
     }
     
+    // Update advance payment calculation
+    updateAdvancePayment();
+    
     // Update cart total if cart is not empty
     if (cart.length > 0) {
         updateCartDisplay();
@@ -348,6 +351,9 @@ function addToCart() {
     
     // Add to cart
     cart.push(cartItem);
+    
+    // Update advance payment calculation
+    updateAdvancePayment();
     
     // Update cart display
     updateCartDisplay();
@@ -436,6 +442,7 @@ function updateCartDisplay() {
 
 function removeFromCart(itemId) {
     cart = cart.filter(item => item.id !== itemId);
+    updateAdvancePayment();
     updateCartDisplay();
     showNotification('Item removed from cart', 'info');
 }
@@ -455,6 +462,7 @@ function clearCart() {
     
     if (confirm('Are you sure you want to clear the cart?')) {
         cart = [];
+        updateAdvancePayment();
         updateCartDisplay();
         showNotification('Cart cleared', 'info');
     }
@@ -687,5 +695,10 @@ function displayCustomerHistory(data) {
 // Auto-calculate item total when values change
 document.getElementById('quantity').addEventListener('input', calculateItemTotal);
 document.getElementById('unitPrice').addEventListener('input', calculateItemTotal);
+
+// Initialize advance payment calculation on page load
+document.addEventListener('DOMContentLoaded', function() {
+    updateAdvancePayment();
+});
 </script>
 {% endblock %}
