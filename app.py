@@ -1022,10 +1022,13 @@ def create_cart_sale():
     delivery_option = data.get('delivery_option', 'no_delivery')
     delivery_charge = float(data.get('delivery_charge', 0))
     advance_payment = float(data.get('advance_payment', 0))
-    remaining_amount = float(data.get('remaining_amount', 0))
     items = data.get('items', [])
     subtotal = data.get('subtotal', 0)
     order_total = data.get('order_total', 0)
+    
+    # Calculate remaining amount on backend to ensure accuracy
+    grand_total = subtotal + delivery_charge
+    remaining_amount = max(0, grand_total - advance_payment)
     
     if not customer_name or not customer_phone:
         return jsonify({'error': 'Customer name and phone are required'}), 400
