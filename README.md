@@ -42,10 +42,9 @@ The application will be available at:
 - Local: http://localhost:5001
 - Network: http://YOUR_IP_ADDRESS:5001
 
-### 3. Default Login
+### 3. Login
 
-- **Username**: admin
-- **Password**: admin123
+Use your admin credentials to access the system.
 
 ## Firebase Configuration (Optional)
 
@@ -126,7 +125,7 @@ To access the system from other devices on the same network:
 
 ## Security Notes
 
-- Change the default admin password after first login
+- Ensure you have proper admin credentials configured
 - The system uses Firebase for secure data storage
 - All user passwords are stored securely
 - Image uploads are validated for security

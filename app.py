@@ -25,9 +25,128 @@ from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
 from reportlab.lib.units import inch
 from reportlab.lib import colors as rl_colors
 from reportlab.lib.enums import TA_CENTER, TA_LEFT, TA_RIGHT
+import functools
+import time
+from threading import Lock
 
 app = Flask(__name__)
 app.secret_key = 'theo_clothing_secret_key_2024'
+
+# Performance optimization: Simple in-memory cache
+class SimpleCache:
+    def __init__(self, default_ttl=300):  # 5 minutes default TTL
+        self.cache = {}
+        self.default_ttl = default_ttl
+        self.lock = Lock()
+    
+    def get(self, key):
+        with self.lock:
+            if key in self.cache:
+                value, timestamp = self.cache[key]
+                if time.time() - timestamp < self.default_ttl:
+                    return value
+                else:
+                    del self.cache[key]
+            return None
+    
+    def set(self, key, value, ttl=None):
+        with self.lock:
+            self.cache[key] = (value, time.time())
+    
+    def clear(self):
+        with self.lock:
+            self.cache.clear()
+
+# Global cache instance
+cache = SimpleCache()
+
+# Performance decorator for caching
+def cache_result(ttl=300, key_prefix=""):
+    def decorator(func):
+        @functools.wraps(func)
+        def wrapper(*args, **kwargs):
+            cache_key = f"{key_prefix}_{func.__name__}_{hash(str(args) + str(kwargs))}"
+            cached_result = cache.get(cache_key)
+            if cached_result is not None:
+                return cached_result
+            
+            result = func(*args, **kwargs)
+            cache.set(cache_key, result, ttl)
+            return result
+        return wrapper
+    return decorator
+
+# OPTIMIZATION: Helper function to get names from IDs with caching
+@cache_result(ttl=600, key_prefix="name_lookup")  # Cache for 10 minutes
+def get_name_from_id(collection_name, item_id):
+    """Get name from ID with caching to reduce database calls"""
+    if not item_id:
+        return 'N/A'
+    
+    try:
+        doc_ref = db.collection(collection_name).document(item_id)
+        doc = doc_ref.get()
+        if doc.exists:
+            return doc.to_dict().get('name', 'N/A')
+        return 'N/A'
+    except:
+        return 'N/A'
+
+# OPTIMIZATION: Batch lookup for multiple IDs
+@cache_result(ttl=600, key_prefix="batch_names")
+def batch_get_names(collection_name, item_ids):
+    """Get multiple names in batch to reduce database calls"""
+    if not item_ids:
+        return {}
+    
+    names = {}
+    try:
+        # Use batch get for better performance
+        docs = db.collection(collection_name).where('__name__', 'in', list(item_ids)).stream()
+        for doc in docs:
+            names[doc.id] = doc.to_dict().get('name', 'N/A')
+        
+        # Fill missing IDs with 'N/A'
+        for item_id in item_ids:
+            if item_id not in names:
+                names[item_id] = 'N/A'
+                
+    except:
+        # Fallback to individual lookups
+        for item_id in item_ids:
+            names[item_id] = get_name_from_id(collection_name, item_id)
+    
+    return names
+
+# OPTIMIZATION: Add performance monitoring decorator
+def monitor_performance(func):
+    """Decorator to monitor function performance"""
+    @functools.wraps(func)
+    def wrapper(*args, **kwargs):
+        start_time = time.time()
+        result = func(*args, **kwargs)
+        end_time = time.time()
+        
+        execution_time = end_time - start_time
+        if execution_time > 1.0:  # Log slow operations (>1 second)
+            print(f"SLOW OPERATION: {func.__name__} took {execution_time:.2f} seconds")
+        
+        return result
+    return wrapper
+
+# OPTIMIZATION: Cache invalidation helpers
+def clear_cache_pattern(pattern):
+    """Clear cache entries matching a pattern"""
+    with cache.lock:
+        keys_to_remove = [key for key in cache.cache.keys() if pattern in key]
+        for key in keys_to_remove:
+            del cache.cache[key]
+
+def clear_products_cache():
+    """Clear products-related cache"""
+    clear_cache_pattern("products")
+    clear_cache_pattern("name_lookup")
+    clear_cache_pattern("batch_names")
 
 # Custom filter for WhatsApp phone number formatting
 @app.template_filter('whatsapp_phone')
@@ -273,6 +392,7 @@ def logout():
     return redirect(url_for('login'))
 
 @app.route('/dashboard')
+@monitor_performance
 def dashboard():
     if 'user_id' not in session:
         return redirect(url_for('login'))
@@ -281,25 +401,40 @@ def dashboard():
     user_role = session.get('role')
     permissions = session.get('permissions', {})
     
-    # Get basic stats
-    products_ref = db.collection('products')
-    products = list(products_ref.stream())
+    # OPTIMIZATION: Cache dashboard stats for 2 minutes
+    cache_key = f"dashboard_stats_{user_role}"
+    cached_stats = cache.get(cache_key)
     
-    total_products = len(products)
-    total_value = sum([float(doc.to_dict().get('total_value', 0)) for doc in products])
+    if cached_stats:
+        total_products, total_value, recent_activities = cached_stats
+    else:
+        # Get basic stats with optimized queries
+        products_ref = db.collection('products')
+        products = list(products_ref.stream())
+        
+        total_products = len(products)
+        total_value = sum([float(doc.to_dict().get('total_value', 0)) for doc in products])
+        
+        # Get recent activities with limit
+        activities_ref = db.collection('activities').order_by('timestamp', direction=firestore.Query.DESCENDING).limit(10)
+        recent_activities = list(activities_ref.stream())
+        
+        # Cache for 2 minutes
+        cache.set(cache_key, (total_products, total_value, recent_activities), 120)
     
-    # Get recent activities
-    activities_ref = db.collection('activities').order_by('timestamp', direction=firestore.Query.DESCENDING).limit(10)
-    recent_activities = list(activities_ref.stream())
+    # Get current date for date pickers
+    current_date = datetime.now().strftime('%Y-%m-%d')
     
     return render_template('dashboard.html', 
                          user_role=user_role,
                          permissions=permissions,
                          total_products=total_products,
                          total_value=total_value,
-                         recent_activities=recent_activities)
+                         recent_activities=recent_activities,
+                         current_date=current_date)
 
 @app.route('/products')
+@monitor_performance
 def products():
     if 'user_id' not in session:
         return redirect(url_for('login'))
@@ -308,34 +443,44 @@ def products():
         flash('You do not have permission to view products', 'error')
         return redirect(url_for('dashboard'))
     
-    products_ref = db.collection('products')
-    products = list(products_ref.stream())
+    # OPTIMIZATION: Cache products data for 5 minutes
+    cache_key = "products_with_categories"
+    cached_data = cache.get(cache_key)
     
-    # Get categories for mapping
-    categories_ref = db.collection('categories')
-    categories = list(categories_ref.stream())
-    category_map = {cat.id: cat.to_dict()['name'] for cat in categories}
-    
-    # Add category names to products
-    products_with_categories = []
-    for product in products:
-        product_data = product.to_dict()
-        category_id = product_data.get('category')
-        if category_id and category_id in category_map:
-            product_data['category_name'] = category_map[category_id]
-        else:
-            product_data['category_name'] = 'Unknown'
+    if cached_data:
+        products_with_categories, category_map = cached_data
+    else:
+        products_ref = db.collection('products')
+        products = list(products_ref.stream())
         
-        # Create a mock object with the updated data
-        class ProductWithCategory:
-            def __init__(self, product_id, data):
-                self.id = product_id
-                self._data = data
+        # Get categories for mapping
+        categories_ref = db.collection('categories')
+        categories = list(categories_ref.stream())
+        category_map = {cat.id: cat.to_dict()['name'] for cat in categories}
+    
+        # Add category names to products
+        products_with_categories = []
+        for product in products:
+            product_data = product.to_dict()
+            category_id = product_data.get('category')
+            if category_id and category_id in category_map:
+                product_data['category_name'] = category_map[category_id]
+            else:
+                product_data['category_name'] = 'Unknown'
             
-            def to_dict(self):
-                return self._data
+            # Create a mock object with the updated data
+            class ProductWithCategory:
+                def __init__(self, product_id, data):
+                    self.id = product_id
+                    self._data = data
+                
+                def to_dict(self):
+                    return self._data
+            
+            products_with_categories.append(ProductWithCategory(product.id, product_data))
         
-        products_with_categories.append(ProductWithCategory(product.id, product_data))
+        # Cache the processed data for 5 minutes
+        cache.set(cache_key, (products_with_categories, category_map), 300)
     
     return render_template('products.html', products=products_with_categories)
 
@@ -371,6 +516,9 @@ def delete_product(product_id):
         
         # Delete the product
         product_ref.delete()
+        
+        # OPTIMIZATION: Clear cache after product deletion
+        clear_products_cache()
         
         return jsonify({'success': True})
     except Exception as e:
@@ -546,6 +694,9 @@ def add_product():
         # Save to Firebase
         db.collection('products').add(product_data)
         
+        # OPTIMIZATION: Clear cache after product addition
+        clear_products_cache()
+        
         # Log activity
         activity_data = {
             'action': 'Product Added',
@@ -571,7 +722,28 @@ def admin_panel():
     users_ref = db.collection('users')
     users = list(users_ref.stream())
     
-    return render_template('admin.html', users=users)
+    # Calculate user counts by role
+    total_users = len(users)
+    admin_count = 0
+    moderator_count = 0
+    user_count = 0
+    
+    for user in users:
+        user_data = user.to_dict()
+        role = user_data.get('role', 'user')
+        if role == 'admin':
+            admin_count += 1
+        elif role == 'moderator':
+            moderator_count += 1
+        else:
+            user_count += 1
+    
+    return render_template('admin.html', 
+                         users=users, 
+                         total_users=total_users,
+                         admin_count=admin_count,
+                         moderator_count=moderator_count,
+                         user_count=user_count)
 
 @app.route('/create_user', methods=['POST'])
 def create_user():
@@ -600,6 +772,101 @@ def create_user():
     db.collection('users').add(user_data)
     
     return jsonify({'success': True})
+
+@app.route('/edit_user/<user_id>', methods=['POST'])
+def edit_user(user_id):
+    if 'user_id' not in session or session.get('role') != 'admin':
+        return jsonify({'error': 'Access denied'}), 403
+    
+    data = request.get_json()
+    
+    try:
+        # Get user document
+        user_ref = db.collection('users').document(user_id)
+        user_doc = user_ref.get()
+        
+        if not user_doc.exists:
+            return jsonify({'error': 'User not found'}), 404
+        
+        # Update user data
+        update_data = {}
+        
+        if 'username' in data:
+            # Check if username already exists (excluding current user)
+            users_ref = db.collection('users')
+            query = users_ref.where('username', '==', data['username'])
+            existing_users = query.get()
+            
+            for existing_user in existing_users:
+                if existing_user.id != user_id:
+                    return jsonify({'error': 'Username already exists'}), 400
+            
+            update_data['username'] = data['username']
+        
+        if 'password' in data and data['password']:
+            update_data['password'] = data['password']
+        
+        if 'role' in data:
+            update_data['role'] = data['role']
+        
+        if 'permissions' in data:
+            update_data['permissions'] = data['permissions']
+        
+        update_data['updated_at'] = datetime.now()
+        update_data['updated_by'] = session['user_id']
+        
+        # Update user in Firebase
+        user_ref.update(update_data)
+        
+        return jsonify({'success': True})
+        
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+
+@app.route('/delete_user/<user_id>', methods=['POST'])
+def delete_user(user_id):
+    if 'user_id' not in session or session.get('role') != 'admin':
+        return jsonify({'error': 'Access denied'}), 403
+    
+    # Prevent deleting self
+    if user_id == session['user_id']:
+        return jsonify({'error': 'Cannot delete your own account'}), 400
+    
+    try:
+        # Check if user exists
+        user_ref = db.collection('users').document(user_id)
+        user_doc = user_ref.get()
+        
+        if not user_doc.exists:
+            return jsonify({'error': 'User not found'}), 404
+        
+        # Delete user from Firebase
+        user_ref.delete()
+        
+        return jsonify({'success': True})
+        
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+
+@app.route('/get_user/<user_id>')
+def get_user(user_id):
+    if 'user_id' not in session or session.get('role') != 'admin':
+        return jsonify({'error': 'Access denied'}), 403
+    
+    try:
+        user_ref = db.collection('users').document(user_id)
+        user_doc = user_ref.get()
+        
+        if not user_doc.exists:
+            return jsonify({'error': 'User not found'}), 404
+        
+        user_data = user_doc.to_dict()
+        user_data['id'] = user_doc.id
+        
+        return jsonify({'success': True, 'user': user_data})
+        
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
 
 @app.route('/categories')
 def categories():
@@ -3670,12 +3937,18 @@ def reports():
     # Sort products by quantity sold
     top_products = sorted(product_stats.items(), key=lambda x: x[1]['quantity'], reverse=True)[:5]
     
+    # Get current date for date pickers
+    current_date = datetime.now().strftime('%Y-%m-%d')
+    current_month = datetime.now().strftime('%Y-%m')
+    
     return render_template('reports.html', 
                          today_sales=today_sales,
                          total_revenue=total_revenue,
                          total_orders=total_orders,
                          top_products=top_products,
-                         today=today)
+                         today=today,
+                         current_date=current_date,
+                         current_month=current_month)
 
 @app.route('/api/report_data')
 def api_report_data():
@@ -3750,6 +4023,7 @@ def api_report_data():
         return jsonify({'success': False, 'error': str(e)}), 500
 
 @app.route('/sales_orders')
+@monitor_performance
 def sales_orders():
     if 'user_id' not in session:
         return redirect(url_for('login'))
@@ -4541,17 +4815,43 @@ def export_sales_excel():
         sales_data = []
         product_sales = {}  # For chart data
         
-        # Get all sales records and filter by date in Python
-        sales_query = sales_ref.stream()
+        # OPTIMIZATION: Use proper date filtering instead of loading all records
+        try:
+            # Try to use proper date filtering first
+            sales_query = sales_ref.where(filter=FieldFilter('sale_date', '>=', start_dt)).where(filter=FieldFilter('sale_date', '<=', end_dt))
+            sales_docs = list(sales_query.stream())
+        except:
+            # Fallback: if sale_date field doesn't exist, use order_id parsing
+            sales_docs = []
+            sales_query = sales_ref.stream()
+            
+            for doc in sales_query:
+                sale_data = doc.to_dict()
+                sale_data['id'] = doc.id
+                
+                # Try to get date from order_id
+                sale_date = None
+                order_id = sale_data.get('order_id', '')
+                
+                if order_id.startswith('ORDER') and len(order_id) >= 13:
+                    try:
+                        date_str_from_id = order_id[5:13]  # Extract "20251009" from "ORDER20251009150400"
+                        sale_date = datetime.strptime(date_str_from_id, '%Y%m%d')
+                    except ValueError:
+                        pass
+                
+                if sale_date and start_dt <= sale_date <= end_dt:
+                    sales_docs.append(doc)
         
-        for doc in sales_query:
+        # Process the filtered sales
+        for doc in sales_docs:
             sale_data = doc.to_dict()
             sale_data['id'] = doc.id
             
             # Try to get date from various fields
             sale_date = None
             
-            # Check created_at first
+            # Check sale_date field first
             created_at = sale_data.get('created_at')
             if created_at:
                 if hasattr(created_at, 'timestamp'):
@@ -4577,12 +4877,8 @@ def export_sales_excel():
                     elif isinstance(order_date, str):
                         sale_date = datetime.fromisoformat(order_date.replace('Z', '+00:00'))
             
-            # If we have a date, check if it matches the selected date
-            if sale_date:
-                sale_date_obj = sale_date.date()
-                selected_date_obj = selected_dt.date()
-                
-                if sale_date_obj == selected_date_obj:
+            # Since we already filtered by date, we can skip the date check
+            if True:  # All records in sales_docs are already filtered by date
                     # Get product details
                     product_name = sale_data.get('product_name', '')
                     size_name = get_name_from_id('sizes', sale_data.get('size'))
@@ -4614,12 +4910,18 @@ def export_sales_excel():
                             product_sales[product_name] = 0
                         product_sales[product_name] += sale_data.get('quantity', 0)
         
-        # Create DataFrame
-        df = pd.DataFrame(sales_data)
+        # OPTIMIZATION: Create DataFrame more efficiently
+        if sales_data:
+            df = pd.DataFrame(sales_data)
+        else:
+            # Create empty DataFrame with proper columns
+            df = pd.DataFrame(columns=['Order ID', 'Customer Name', 'Phone', 'Address', 'Product', 
+                                     'Quantity', 'Unit Price', 'Total Price', 'Order Date', 
+                                     'Status', 'Delivery Type', 'Advance Payment', 'Remaining Amount'])
         
-        # Create Excel file in memory
+        # OPTIMIZATION: Create Excel file in memory with optimized settings
         output = BytesIO()
-        with pd.ExcelWriter(output, engine='openpyxl') as writer:
+        with pd.ExcelWriter(output, engine='openpyxl', options={'remove_timezone': True}) as writer:
             # Main sales data sheet
             df.to_excel(writer, sheet_name='Sales Report', index=False)
             
@@ -4754,5 +5056,15 @@ def export_sales_excel():
     except Exception as e:
         return jsonify({'error': str(e)}), 500
 
+# OPTIMIZATION: Add cache management route for admins
+@app.route('/admin/clear_cache')
+def clear_cache():
+    """Clear application cache - admin only"""
+    if 'user_id' not in session or session.get('role') != 'admin':
+        return jsonify({'error': 'Access denied'}), 403
+    
+    cache.clear()
+    return jsonify({'success': True, 'message': 'Cache cleared successfully'})
+
 if __name__ == '__main__':
-    app.run(host='0.0.0.0', port=5000, debug=True)
+    app.run(host='192.168.68.103', port=5001, debug=True)

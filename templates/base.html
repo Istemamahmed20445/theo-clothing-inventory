@@ -19,6 +19,12 @@
             }
         }
     </script>
+    <style>
+        .sidebar-scroll {
+            position: relative !important;
+            height: auto !important;
+        }
+    </style>
 </head>
 <body class="bg-gray-50">
     <!-- Navigation -->
@@ -51,7 +57,7 @@
     <!-- Sidebar -->
     {% if session.user_id %}
     <div class="flex">
-        <div class="w-64 bg-white shadow-lg min-h-screen">
+        <div class="w-64 bg-white shadow-lg flex-shrink-0 sidebar-scroll">
             <div class="p-4">
                 <nav class="space-y-2">
                     <a href="{{ url_for('dashboard') }}" class="flex items-center px-4 py-2 text-gray-700 hover:bg-gray-100 rounded-lg">

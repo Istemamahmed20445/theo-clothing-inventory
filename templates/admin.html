@@ -21,7 +21,7 @@
                 </div>
                 <div class="ml-4">
                     <p class="text-sm font-medium text-gray-500">Total Users</p>
-                    <p class="text-2xl font-semibold text-gray-900">{{ users|length }}</p>
+                    <p class="text-2xl font-semibold text-gray-900">{{ total_users }}</p>
                 </div>
             </div>
         </div>
@@ -33,7 +33,7 @@
                 </div>
                 <div class="ml-4">
                     <p class="text-sm font-medium text-gray-500">Admins</p>
-                    <p class="text-2xl font-semibold text-gray-900">{{ users|selectattr('to_dict.role', 'equalto', 'admin')|list|length }}</p>
+                    <p class="text-2xl font-semibold text-gray-900">{{ admin_count }}</p>
                 </div>
             </div>
         </div>
@@ -45,7 +45,7 @@
                 </div>
                 <div class="ml-4">
                     <p class="text-sm font-medium text-gray-500">Moderators</p>
-                    <p class="text-2xl font-semibold text-gray-900">{{ users|selectattr('to_dict.role', 'equalto', 'moderator')|list|length }}</p>
+                    <p class="text-2xl font-semibold text-gray-900">{{ moderator_count }}</p>
                 </div>
             </div>
         </div>
@@ -57,7 +57,7 @@
                 </div>
                 <div class="ml-4">
                     <p class="text-sm font-medium text-gray-500">Users</p>
-                    <p class="text-2xl font-semibold text-gray-900">{{ users|selectattr('to_dict.role', 'equalto', 'user')|list|length }}</p>
+                    <p class="text-2xl font-semibold text-gray-900">{{ user_count }}</p>
                 </div>
             </div>
         </div>
@@ -242,6 +242,116 @@
         </div>
     </div>
 </div>
+
+<!-- Edit User Modal -->
+<div id="editUserModal" class="fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full hidden">
+    <div class="relative top-20 mx-auto p-5 border w-11/12 md:w-1/2 shadow-lg rounded-md bg-white">
+        <div class="mt-3">
+            <div class="flex justify-between items-center mb-4">
+                <h3 class="text-lg font-medium text-gray-900">Edit User</h3>
+                <button onclick="closeEditUserModal()" class="text-gray-400 hover:text-gray-600">
+                    <i class="fas fa-times"></i>
+                </button>
+            </div>
+            
+            <form id="editUserForm" class="space-y-4">
+                <input type="hidden" id="editUserId" name="userId">
+                
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div>
+                        <label for="editUsername" class="block text-sm font-medium text-gray-700 mb-2">Username *</label>
+                        <input type="text" id="editUsername" name="username" required 
+                               class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary">
+                    </div>
+                    
+                    <div>
+                        <label for="editPassword" class="block text-sm font-medium text-gray-700 mb-2">Password (leave blank to keep current)</label>
+                        <input type="password" id="editPassword" name="password" 
+                               class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary">
+                    </div>
+                </div>
+                
+                <div>
+                    <label for="editRole" class="block text-sm font-medium text-gray-700 mb-2">Role *</label>
+                    <select id="editRole" name="role" required 
+                            class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary">
+                        <option value="">Select Role</option>
+                        <option value="admin">Admin</option>
+                        <option value="moderator">Moderator</option>
+                        <option value="user">User</option>
+                    </select>
+                </div>
+                
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-2">Permissions</label>
+                    <div class="grid grid-cols-2 md:grid-cols-3 gap-2" id="editPermissionsContainer">
+                        <label class="flex items-center">
+                            <input type="checkbox" name="permissions" value="view_products" class="mr-2">
+                            <span class="text-sm">View Products</span>
+                        </label>
+                        <label class="flex items-center">
+                            <input type="checkbox" name="permissions" value="add_products" class="mr-2">
+                            <span class="text-sm">Add Products</span>
+                        </label>
+                        <label class="flex items-center">
+                            <input type="checkbox" name="permissions" value="edit_products" class="mr-2">
+                            <span class="text-sm">Edit Products</span>
+                        </label>
+                        <label class="flex items-center">
+                            <input type="checkbox" name="permissions" value="delete_products" class="mr-2">
+                            <span class="text-sm">Delete Products</span>
+                        </label>
+                        <label class="flex items-center">
+                            <input type="checkbox" name="permissions" value="view_users" class="mr-2">
+                            <span class="text-sm">View Users</span>
+                        </label>
+                        <label class="flex items-center">
+                            <input type="checkbox" name="permissions" value="add_users" class="mr-2">
+                            <span class="text-sm">Add Users</span>
+                        </label>
+                        <label class="flex items-center">
+                            <input type="checkbox" name="permissions" value="edit_users" class="mr-2">
+                            <span class="text-sm">Edit Users</span>
+                        </label>
+                        <label class="flex items-center">
+                            <input type="checkbox" name="permissions" value="delete_users" class="mr-2">
+                            <span class="text-sm">Delete Users</span>
+                        </label>
+                        <label class="flex items-center">
+                            <input type="checkbox" name="permissions" value="import_data" class="mr-2">
+                            <span class="text-sm">Import Data</span>
+                        </label>
+                        <label class="flex items-center">
+                            <input type="checkbox" name="permissions" value="export_data" class="mr-2">
+                            <span class="text-sm">Export Data</span>
+                        </label>
+                        <label class="flex items-center">
+                            <input type="checkbox" name="permissions" value="view_reports" class="mr-2">
+                            <span class="text-sm">View Reports</span>
+                        </label>
+                        <label class="flex items-center">
+                            <input type="checkbox" name="permissions" value="create_sales" class="mr-2">
+                            <span class="text-sm">Create Sales</span>
+                        </label>
+                        <label class="flex items-center">
+                            <input type="checkbox" name="permissions" value="view_sales_orders" class="mr-2">
+                            <span class="text-sm">View Sales Orders</span>
+                        </label>
+                    </div>
+                </div>
+                
+                <div class="flex justify-end space-x-4">
+                    <button type="button" onclick="closeEditUserModal()" class="px-4 py-2 border border-gray-300 rounded-lg text-gray-700 hover:bg-gray-50">
+                        Cancel
+                    </button>
+                    <button type="submit" class="px-4 py-2 bg-primary text-white rounded-lg hover:bg-blue-700">
+                        Update User
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
 {% endblock %}
 
 {% block scripts %}
@@ -256,14 +366,70 @@ function closeCreateUserModal() {
 }
 
 function editUser(userId) {
-    // This would open edit user modal
-    alert('Edit user functionality will be implemented');
+    // Fetch user data
+    fetch(`/get_user/${userId}`)
+        .then(response => response.json())
+        .then(data => {
+            if (data.success) {
+                const user = data.user;
+                
+                // Populate form with user data
+                document.getElementById('editUserId').value = user.id;
+                document.getElementById('editUsername').value = user.username;
+                document.getElementById('editPassword').value = '';
+                document.getElementById('editRole').value = user.role;
+                
+                // Clear and set permissions
+                const permissionCheckboxes = document.querySelectorAll('#editPermissionsContainer input[name="permissions"]');
+                permissionCheckboxes.forEach(checkbox => checkbox.checked = false);
+                
+                if (user.permissions) {
+                    Object.keys(user.permissions).forEach(permission => {
+                        if (user.permissions[permission]) {
+                            const checkbox = document.querySelector(`#editPermissionsContainer input[value="${permission}"]`);
+                            if (checkbox) checkbox.checked = true;
+                        }
+                    });
+                }
+                
+                // Show modal
+                document.getElementById('editUserModal').classList.remove('hidden');
+            } else {
+                alert('Error loading user data: ' + data.error);
+            }
+        })
+        .catch(error => {
+            console.error('Error:', error);
+            alert('An error occurred while loading user data');
+        });
+}
+
+function closeEditUserModal() {
+    document.getElementById('editUserModal').classList.add('hidden');
+    document.getElementById('editUserForm').reset();
 }
 
 function deleteUser(userId) {
-    if (confirm('Are you sure you want to delete this user?')) {
-        // This would delete the user
-        alert('Delete user functionality will be implemented');
+    if (confirm('Are you sure you want to delete this user? This action cannot be undone.')) {
+        fetch(`/delete_user/${userId}`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+            }
+        })
+        .then(response => response.json())
+        .then(data => {
+            if (data.success) {
+                alert('User deleted successfully!');
+                location.reload();
+            } else {
+                alert('Error: ' + data.error);
+            }
+        })
+        .catch(error => {
+            console.error('Error:', error);
+            alert('An error occurred while deleting the user');
+        });
     }
 }
 
@@ -309,10 +475,83 @@ document.getElementById('createUserForm').addEventListener('submit', function(e)
     });
 });
 
+// Handle edit user form submission
+document.getElementById('editUserForm').addEventListener('submit', function(e) {
+    e.preventDefault();
+    
+    const formData = new FormData(e.target);
+    const permissions = {};
+    
+    // Collect permissions
+    const permissionCheckboxes = document.querySelectorAll('#editPermissionsContainer input[name="permissions"]:checked');
+    permissionCheckboxes.forEach(checkbox => {
+        permissions[checkbox.value] = true;
+    });
+    
+    const userData = {
+        username: formData.get('username'),
+        password: formData.get('password'),
+        role: formData.get('role'),
+        permissions: permissions
+    };
+    
+    const userId = document.getElementById('editUserId').value;
+    
+    fetch(`/edit_user/${userId}`, {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(userData)
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            alert('User updated successfully!');
+            closeEditUserModal();
+            location.reload();
+        } else {
+            alert('Error: ' + data.error);
+        }
+    })
+    .catch(error => {
+        console.error('Error:', error);
+        alert('An error occurred while updating the user');
+    });
+});
+
 // Auto-select permissions based on role
 document.getElementById('role').addEventListener('change', function() {
     const role = this.value;
     const checkboxes = document.querySelectorAll('input[name="permissions"]');
+    
+    // Uncheck all first
+    checkboxes.forEach(checkbox => checkbox.checked = false);
+    
+    // Set default permissions based on role
+    if (role === 'admin') {
+        checkboxes.forEach(checkbox => checkbox.checked = true);
+    } else if (role === 'moderator') {
+        const moderatorPermissions = ['view_products', 'add_products', 'edit_products', 'view_users', 'import_data', 'export_data', 'view_reports', 'create_sales', 'view_sales_orders'];
+        checkboxes.forEach(checkbox => {
+            if (moderatorPermissions.includes(checkbox.value)) {
+                checkbox.checked = true;
+            }
+        });
+    } else if (role === 'user') {
+        const userPermissions = ['view_products', 'view_reports', 'create_sales', 'view_sales_orders'];
+        checkboxes.forEach(checkbox => {
+            if (userPermissions.includes(checkbox.value)) {
+                checkbox.checked = true;
+            }
+        });
+    }
+});
+
+// Auto-select permissions based on role for edit form
+document.getElementById('editRole').addEventListener('change', function() {
+    const role = this.value;
+    const checkboxes = document.querySelectorAll('#editPermissionsContainer input[name="permissions"]');
     
     // Uncheck all first
     checkboxes.forEach(checkbox => checkbox.checked = false);

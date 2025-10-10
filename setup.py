@@ -131,11 +131,10 @@ def main():
         print(f"   http://{local_ip}:5000")
         print()
     
-    print("🔑 Default login credentials:")
-    print("   Username: admin")
-    print("   Password: admin123")
+    print("🔑 Login:")
+    print("   Use your configured admin credentials")
     print()
-    print("⚠️  Remember to change the default password after first login!")
+    print("⚠️  Ensure you have proper admin access configured!")
 
 if __name__ == "__main__":
     main()

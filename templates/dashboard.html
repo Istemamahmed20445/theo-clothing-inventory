@@ -55,7 +55,7 @@
                 </div>
                 <div class="ml-2">
                     <label for="dailySalesDatePicker" class="sr-only">Select date for daily sales</label>
-                    <input type="date" id="dailySalesDatePicker" class="text-xs border border-gray-300 rounded px-2 py-1">
+                    <input type="date" id="dailySalesDatePicker" class="text-xs border border-gray-300 rounded px-2 py-1" value="{{ current_date }}">
                 </div>
             </div>
         </div>
@@ -101,7 +101,7 @@
         <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
             <div>
                 <label for="dashboardReportDate" class="block text-sm font-medium text-gray-700 mb-1">Select Date</label>
-                <input type="date" id="dashboardReportDate" class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-purple-500">
+                <input type="date" id="dashboardReportDate" class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-purple-500" value="{{ current_date }}">
             </div>
             <div class="flex items-end">
                 <button id="updateDashboardReport" class="w-full bg-purple-600 text-white px-4 py-2 rounded-md hover:bg-purple-700 focus:outline-none focus:ring-2 focus:ring-purple-500">
@@ -265,18 +265,63 @@ let monthlyChart = null;
 
 // Initialize dashboard on page load
 document.addEventListener('DOMContentLoaded', function() {
+    console.log('DOM Content Loaded');
+    
+    // Initialize immediately
     initializeDashboard();
-    loadCurrentMonthSales();
-    loadSalesAnalytics();
-    populateMonthSelectors();
-    setupEventListeners();
+    
+    // Also initialize after a delay to ensure everything is ready
+    setTimeout(function() {
+        console.log('Delayed initialization');
+        initializeDashboard();
+        loadCurrentMonthSales();
+        loadSalesAnalytics();
+        populateMonthSelectors();
+        setupEventListeners();
+    }, 100);
+    
+    // Final fallback initialization
+    setTimeout(function() {
+        console.log('Final fallback initialization');
+        initializeDashboard();
+    }, 500);
 });
 
 function initializeDashboard() {
-    // Set today's date as default for daily sales
-    const today = new Date().toISOString().split('T')[0];
-    document.getElementById('dailySalesDatePicker').value = today;
-    loadDailySales(today);
+    // Get current date from server or use client date as fallback
+    const serverDate = "{{ current_date }}";
+    const clientDate = new Date().toISOString().split('T')[0];
+    const today = serverDate || clientDate;
+    
+    console.log('Initializing dashboard with date:', today);
+    
+    // Set daily sales date picker with retry logic
+    const setDailySalesDate = () => {
+        const dailySalesPicker = document.getElementById('dailySalesDatePicker');
+        if (dailySalesPicker) {
+            dailySalesPicker.value = today;
+            console.log('Daily sales date set to:', dailySalesPicker.value);
+            loadDailySales(today);
+        } else {
+            console.log('Daily sales picker not found, retrying...');
+            setTimeout(setDailySalesDate, 50);
+        }
+    };
+    
+    // Set dashboard report date picker with retry logic
+    const setDashboardReportDate = () => {
+        const dashboardReportPicker = document.getElementById('dashboardReportDate');
+        if (dashboardReportPicker) {
+            dashboardReportPicker.value = today;
+            console.log('Dashboard report date set to:', dashboardReportPicker.value);
+        } else {
+            console.log('Dashboard report picker not found, retrying...');
+            setTimeout(setDashboardReportDate, 50);
+        }
+    };
+    
+    setDailySalesDate();
+    setDashboardReportDate();
 }
 
 function setupEventListeners() {
@@ -484,9 +529,7 @@ function formatDate(dateString) {
 
 // Dashboard Reports functionality
 document.addEventListener('DOMContentLoaded', function() {
-    // Set default date to today
-    const today = new Date();
-    document.getElementById('dashboardReportDate').value = today.toISOString().split('T')[0];
+    // Date initialization is handled in initializeDashboard()
     
     // Update Dashboard Report button handler
     document.getElementById('updateDashboardReport').addEventListener('click', function() {
