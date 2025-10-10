@@ -1,0 +1,35 @@
+RENDER ENVIRONMENT VARIABLES
+====================================
+
+Copy these variables one by one into your Render dashboard:
+
+1. DEBUG = False
+2. PORT = 10000
+3. PYTHON_VERSION = 3.11.0
+4. FIREBASE_PROJECT_ID = theo-clothing-inventory
+5. FIREBASE_PRIVATE_KEY_ID = 11a3aef7a5ff25837d53aa7ab6faac55b0acb3c0
+6. FIREBASE_CLIENT_EMAIL = firebase-adminsdk-fbsvc@theo-clothing-inventory.iam.gserviceaccount.com
+7. FIREBASE_CLIENT_ID = 108125689593164556883
+8. FIREBASE_AUTH_URI = https://accounts.google.com/o/oauth2/auth
+9. FIREBASE_TOKEN_URI = https://oauth2.googleapis.com/token
+10. FIREBASE_AUTH_PROVIDER_X509_CERT_URL = https://www.googleapis.com/oauth2/v1/certs
+11. FIREBASE_CLIENT_X509_CERT_URL = https://www.googleapis.com/robot/v1/metadata/x509/firebase-adminsdk-fbsvc%40theo-clothing-inventory.iam.gserviceaccount.com
+12. FIREBASE_UNIVERSE_DOMAIN = googleapis.com
+
+13. FIREBASE_PRIVATE_KEY = -----BEGIN PRIVATE KEY-----\nMIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQDUEI+u1qsC/x9Z\neEtxQPx5KxdRGYS0RMaRgmdDZzxbriLqu1cX/iLaSTJAoCl4VwZ1d5r/R0qnbW7I\n8fWP7xX6r9XDMbZjgkJN9PysectMh2K0+oGqhkH6g2QNDmQzjlqedpkfkvBuB64X\nvC3U4voSbotLBgB0AC4Z0qSU6iY8JArtRyVwCtG9yFOCIrU1gzJWs6MbPFAuM6T/\nEWTmGtAd/THO0zkTbd+6q7SnVvl3KDc3WEe5auSbkTN745C/2NbvxG6hHGxZYlzb\n1GlSP3hq/NHNmey2jaoddSprBe55XXpHIQjov4OwM6cWsmmfk1k1KLneckoDtZsb\nzWlDhgP9AgMBAAECggEADGB/ElRDHOSo/r7PoGeLlMLYFIqpvR+6eymiP0PaOPub\n3BldBvB1NkpJXY47fWOO4/I8IKQXjlgLvDyq+WCZ5sy2bDMNkxc6KXSf/q0JGYlZ\nUHjCcqJtXWKnxz9Mx9mKHm+LllUsJS/bkFUSU7d/ou3CwXkzM5IDHsy1gF9+JcpV\niYP0pWLq1Af/KdbVdoeMSwz8dQIhFXb5+alcnW63ugTjE7aTaFYtY9XL3SvRxg6M\nU8omNw4JaGwsgVuL2rNKvLFOoDNVYCNUAelrrQYBG1Tvsh2ARLpgPWA6nkrfqQQo\nXD0/Le/37/DXFi1TxEH+Tai5AlNnMUxDSwQGdGxVvQKBgQDsb1NVLiQLKChkrpiQ\nRVEF5HNJnrXOeVIIMK0QjppUhVxr34376U5G/v1zO/0Vsvt0cpWtlP5vDZdIqxPU\nwukvDaJ9QfAg1q6QXYTUbBY4kfRvNI4nOPUCwPzJIvmIfRb+8CzqfAxbWmR/6FG0\n/hZ9Cc2xXVuHfjypxqkDyPvMnwKBgQDlnPlblC9x/aSJtX00+gifhcaSxvom+q7r\nIuZJC3MFBGh671xSL5KHzKr/B2G5V5iOaIBXzYi9Iw2ZVB72iJr2ZBqgWtNPF9aG\nVjE5T8uKlX/Zl7G6Ozo4aTjdmVVJR9luQxosRDLMP4l6o6zOfipvGY0M/DWDF/KU\nFUV+i/SN4wKBgQCOW6ltTE7feNp5ZLbvhwz140uXNDx7iYje7ZAGvBYodfPj78Lp\nvtwm2zl3vNLx0cadorCEx4U7EI/abUePf5wvfKItkRooa5rHycdEr5/hh+AJZTeC\nXkUH13NdF/XvPIIwFiS1OuOlzZNdgGBR/ftEZja3aGLH/jZAcyEo6kbSOQKBgCk5\n+Q+3WJl3+C39lyCG8DtsMo4yCcIr6nIvjvd4hctV0kiYZ5QeFIordlxZ//LeRnbz\nTm/1aGLFQ3DPSMvtFR2+NYWrKRufZRYzrZzjteEJHK597RxJ/Bca1Wn8WPLSYrjI\ndY+TIyfHFLEfaCyfPJE8HjZBpn4GM7jg5Nxm1p8PAoGAU1+/slwY+S3L4dH8LQ1p\naUNZvbJ5m8+0mm0AXWnvGqvLKWbHJAFsBka47ztt9Ju0f9uM5oXMwwpQYMxukfk6\n91Pl86I8Z78wJFrSoYZXfw+YiombxCQ049lLTrOqetT5z//TdGuRtf/M9//yaXmT\nHbz0Rx4ijqEhvkQ0kErdscA=\n-----END PRIVATE KEY-----\n
+
+INSTRUCTIONS:
+============
+1. Go to your Render service dashboard
+2. Click "Settings" → "Environment Variables"
+3. Click "Add Environment Variable" for each one above
+4. Copy the variable name and value exactly as shown
+5. Save all variables
+6. Redeploy your service
+
+NOTES:
+======
+- The FIREBASE_PRIVATE_KEY must be copied exactly including all \n characters
+- Variable names are case-sensitive
+- No spaces around the = sign
+- Save after adding each variable
