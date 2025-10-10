@@ -3392,35 +3392,73 @@ def export_sales_analytics():
         
         # Create Excel file with multiple sheets
         output = BytesIO()
-        with pd.ExcelWriter(output, engine='openpyxl') as writer:
+        
+        if PANDAS_AVAILABLE:
+            with pd.ExcelWriter(output, engine='openpyxl') as writer:
+                # Sold Items Sheet
+                if sold_items:
+                    sold_df = pd.DataFrame(sold_items)
+                    sold_df.to_excel(writer, sheet_name='Sold Items', index=False)
+                    
+                    # Create charts for sold items
+                    _create_sales_charts(sold_df, writer, 'Top Selling Products', period)
+                
+                # Returned Items Sheet
+                if returned_items:
+                    returned_df = pd.DataFrame(returned_items)
+                    returned_df.to_excel(writer, sheet_name='Returned Items', index=False)
+                    
+                    # Create charts for returned items
+                    _create_sales_charts(returned_df, writer, 'Top Returned Products', period)
+                
+                # Summary Sheet
+                summary_data = {
+                    'Metric': ['Total Sold Items', 'Total Returned Items', 'Total Revenue', 'Total Returns Value'],
+                    'Value': [
+                        len(sold_items),
+                        len(returned_items),
+                        sum(item['Total Price'] for item in sold_items),
+                        sum(item['Total Price'] for item in returned_items)
+                    ]
+                }
+                summary_df = pd.DataFrame(summary_data)
+                summary_df.to_excel(writer, sheet_name='Summary', index=False)
+        else:
+            # Fallback: Create simple Excel without pandas
+            from openpyxl import Workbook
+            workbook = Workbook()
+            
+            # Remove default sheet and create new ones
+            workbook.remove(workbook.active)
+            
             # Sold Items Sheet
             if sold_items:
-                sold_df = pd.DataFrame(sold_items)
-                sold_df.to_excel(writer, sheet_name='Sold Items', index=False)
-                
-                # Create charts for sold items
-                _create_sales_charts(sold_df, writer, 'Top Selling Products', period)
-            
-            # Returned Items Sheet
-            if returned_items:
-                returned_df = pd.DataFrame(returned_items)
-                returned_df.to_excel(writer, sheet_name='Returned Items', index=False)
-                
-                # Create charts for returned items
-                _create_sales_charts(returned_df, writer, 'Top Returned Products', period)
+                sold_sheet = workbook.create_sheet('Sold Items')
+                if sold_items:
+                    # Add headers
+                    headers = list(sold_items[0].keys())
+                    for col, header in enumerate(headers, 1):
+                        sold_sheet.cell(row=1, column=col, value=header)
+                    
+                    # Add data
+                    for row, item in enumerate(sold_items, 2):
+                        for col, header in enumerate(headers, 1):
+                            sold_sheet.cell(row=row, column=col, value=item.get(header, ''))
             
             # Summary Sheet
-            summary_data = {
-                'Metric': ['Total Sold Items', 'Total Returned Items', 'Total Revenue', 'Total Returns Value'],
-                'Value': [
-                    len(sold_items),
-                    len(returned_items),
-                    sum(item['Total Price'] for item in sold_items),
-                    sum(item['Total Price'] for item in returned_items)
-                ]
-            }
-            summary_df = pd.DataFrame(summary_data)
-            summary_df.to_excel(writer, sheet_name='Summary', index=False)
+            summary_sheet = workbook.create_sheet('Summary')
+            summary_sheet.cell(row=1, column=1, value='Metric')
+            summary_sheet.cell(row=1, column=2, value='Value')
+            summary_sheet.cell(row=2, column=1, value='Total Sold Items')
+            summary_sheet.cell(row=2, column=2, value=len(sold_items))
+            summary_sheet.cell(row=3, column=1, value='Total Returned Items')
+            summary_sheet.cell(row=3, column=2, value=len(returned_items))
+            summary_sheet.cell(row=4, column=1, value='Total Revenue')
+            summary_sheet.cell(row=4, column=2, value=sum(item['Total Price'] for item in sold_items))
+            summary_sheet.cell(row=5, column=1, value='Total Returns Value')
+            summary_sheet.cell(row=5, column=2, value=sum(item['Total Price'] for item in returned_items))
+            
+            workbook.save(output)
         
         output.seek(0)
         
@@ -3602,24 +3640,96 @@ def export_delivery_route():
         
         # Create Excel file with multiple sheets
         output = BytesIO()
-        with pd.ExcelWriter(output, engine='openpyxl') as writer:
-            # Sheet 1: Delivery List (formatted)
-            df_delivery = pd.DataFrame(formatted_delivery_list)
-            df_delivery.to_excel(writer, sheet_name='Delivery List', index=False)
+        
+        if PANDAS_AVAILABLE:
+            with pd.ExcelWriter(output, engine='openpyxl') as writer:
+                # Sheet 1: Delivery List (formatted)
+                df_delivery = pd.DataFrame(formatted_delivery_list)
+                df_delivery.to_excel(writer, sheet_name='Delivery List', index=False)
+                
+                # Sheet 2: Route Optimization (grouped by area)
+                inside_dhaka_formatted = [order for order in formatted_delivery_list if order['Delivery Type'] == 'Inside Dhaka']
+                outside_dhaka_formatted = [order for order in formatted_delivery_list if order['Delivery Type'] == 'Outside Dhaka']
+                
+                if inside_dhaka_formatted:
+                    df_inside = pd.DataFrame(inside_dhaka_formatted)
+                    df_inside.to_excel(writer, sheet_name='Inside Dhaka Route', index=False)
+                
+                if outside_dhaka_formatted:
+                    df_outside = pd.DataFrame(outside_dhaka_formatted)
+                    df_outside.to_excel(writer, sheet_name='Outside Dhaka Route', index=False)
+                
+                # Sheet 3: Delivery Checklist (grouped by order)
+                checklist_data = []
+                for order_id, order_data in grouped_orders.items():
+                    # Combine all products for this order
+                    products_list = []
+                    total_quantity = 0
+                    for product in order_data['Products']:
+                        products_list.append(f"{product['Product']} ({product['Size']}, {product['Color']})")
+                        total_quantity += product['Quantity']
+                    
+                    products_text = '; '.join(products_list)
+                    
+                    checklist_data.append({
+                        'Order ID': order_data['Order ID'],
+                        'Customer': order_data['Customer Name'],
+                        'Phone': order_data['Phone'],
+                        'Address': order_data['Address'],
+                        'Products': products_text,
+                        'Quantity': total_quantity,
+                        'Amount to Collect': order_data['Remaining Amount'],
+                        'Delivery Confirmed': '',  # Empty for driver to check
+                        'Payment Received': '',    # Empty for driver to check
+                        'Customer Signature': '',  # Empty for driver to sign
+                        'Driver Notes': ''         # Empty for driver notes
+                    })
+                
+                df_checklist = pd.DataFrame(checklist_data)
+                df_checklist.to_excel(writer, sheet_name='Delivery Checklist', index=False)
+                
+                # Style the worksheets
+                workbook = writer.book
+                
+                # Style Delivery List
+                ws_delivery = writer.sheets['Delivery List']
+                _style_delivery_sheet(ws_delivery)
+                
+                # Style Route sheets
+                if 'Inside Dhaka Route' in writer.sheets:
+                    _style_delivery_sheet(writer.sheets['Inside Dhaka Route'])
+                if 'Outside Dhaka Route' in writer.sheets:
+                    _style_delivery_sheet(writer.sheets['Outside Dhaka Route'])
+                
+                # Style Checklist
+                ws_checklist = writer.sheets['Delivery Checklist']
+                _style_checklist_sheet(ws_checklist)
+        else:
+            # Fallback: Create simple Excel without pandas
+            from openpyxl import Workbook
+            workbook = Workbook()
             
-            # Sheet 2: Route Optimization (grouped by area)
-            inside_dhaka_formatted = [order for order in formatted_delivery_list if order['Delivery Type'] == 'Inside Dhaka']
-            outside_dhaka_formatted = [order for order in formatted_delivery_list if order['Delivery Type'] == 'Outside Dhaka']
+            # Remove default sheet and create new ones
+            workbook.remove(workbook.active)
             
-            if inside_dhaka_formatted:
-                df_inside = pd.DataFrame(inside_dhaka_formatted)
-                df_inside.to_excel(writer, sheet_name='Inside Dhaka Route', index=False)
+            # Sheet 1: Delivery List
+            delivery_sheet = workbook.create_sheet('Delivery List')
+            if formatted_delivery_list:
+                headers = list(formatted_delivery_list[0].keys())
+                for col, header in enumerate(headers, 1):
+                    delivery_sheet.cell(row=1, column=col, value=header)
+                
+                for row, item in enumerate(formatted_delivery_list, 2):
+                    for col, header in enumerate(headers, 1):
+                        delivery_sheet.cell(row=row, column=col, value=item.get(header, ''))
             
-            if outside_dhaka_formatted:
-                df_outside = pd.DataFrame(outside_dhaka_formatted)
-                df_outside.to_excel(writer, sheet_name='Outside Dhaka Route', index=False)
+            # Sheet 2: Delivery Checklist
+            checklist_sheet = workbook.create_sheet('Delivery Checklist')
+            checklist_headers = ['Order ID', 'Customer', 'Phone', 'Address', 'Products', 'Quantity', 'Amount to Collect', 'Delivery Confirmed', 'Payment Received', 'Customer Signature', 'Driver Notes']
             
-            # Sheet 3: Delivery Checklist (grouped by order)
+            for col, header in enumerate(checklist_headers, 1):
+                checklist_sheet.cell(row=1, column=col, value=header)
+            
             checklist_data = []
             for order_id, order_data in grouped_orders.items():
                 # Combine all products for this order
@@ -3645,25 +3755,20 @@ def export_delivery_route():
                     'Driver Notes': ''         # Empty for driver notes
                 })
             
-            df_checklist = pd.DataFrame(checklist_data)
-            df_checklist.to_excel(writer, sheet_name='Delivery Checklist', index=False)
+            for row, item in enumerate(checklist_data, 2):
+                checklist_sheet.cell(row=row, column=1, value=item['Order ID'])
+                checklist_sheet.cell(row=row, column=2, value=item['Customer'])
+                checklist_sheet.cell(row=row, column=3, value=item['Phone'])
+                checklist_sheet.cell(row=row, column=4, value=item['Address'])
+                checklist_sheet.cell(row=row, column=5, value=item['Products'])
+                checklist_sheet.cell(row=row, column=6, value=item['Quantity'])
+                checklist_sheet.cell(row=row, column=7, value=item['Amount to Collect'])
+                checklist_sheet.cell(row=row, column=8, value=item['Delivery Confirmed'])
+                checklist_sheet.cell(row=row, column=9, value=item['Payment Received'])
+                checklist_sheet.cell(row=row, column=10, value=item['Customer Signature'])
+                checklist_sheet.cell(row=row, column=11, value=item['Driver Notes'])
             
-            # Style the worksheets
-            workbook = writer.book
-            
-            # Style Delivery List
-            ws_delivery = writer.sheets['Delivery List']
-            _style_delivery_sheet(ws_delivery)
-            
-            # Style Route sheets
-            if 'Inside Dhaka Route' in writer.sheets:
-                _style_delivery_sheet(writer.sheets['Inside Dhaka Route'])
-            if 'Outside Dhaka Route' in writer.sheets:
-                _style_delivery_sheet(writer.sheets['Outside Dhaka Route'])
-            
-            # Style Checklist
-            ws_checklist = writer.sheets['Delivery Checklist']
-            _style_checklist_sheet(ws_checklist)
+            workbook.save(output)
         
         # Return Excel file
         output.seek(0)
@@ -4628,40 +4733,61 @@ def export_production_excel():
                         })
         
         
-        # Create DataFrame
-        df = pd.DataFrame(sold_items)
-        
         # Create Excel file in memory
         output = BytesIO()
-        with pd.ExcelWriter(output, engine='openpyxl') as writer:
-            df.to_excel(writer, sheet_name='Production Report', index=False)
+        
+        if PANDAS_AVAILABLE and sold_items:
+            # Create DataFrame
+            df = pd.DataFrame(sold_items)
             
-            # Get the workbook and worksheet
-            workbook = writer.book
-            worksheet = writer.sheets['Production Report']
+            with pd.ExcelWriter(output, engine='openpyxl') as writer:
+                df.to_excel(writer, sheet_name='Production Report', index=False)
+                
+                # Get the workbook and worksheet
+                workbook = writer.book
+                worksheet = writer.sheets['Production Report']
+                
+                # Style the header
+                from openpyxl.styles import Font, PatternFill, Alignment
+                header_font = Font(bold=True, color="FFFFFF")
+                header_fill = PatternFill(start_color="366092", end_color="366092", fill_type="solid")
+                
+                for cell in worksheet[1]:
+                    cell.font = header_font
+                    cell.fill = header_fill
+                    cell.alignment = Alignment(horizontal="center")
+                
+                # Auto-adjust column widths
+                for column in worksheet.columns:
+                    max_length = 0
+                    column_letter = column[0].column_letter
+                    for cell in column:
+                        try:
+                            if len(str(cell.value)) > max_length:
+                                max_length = len(str(cell.value))
+                        except:
+                            pass
+                    adjusted_width = min(max_length + 2, 50)
+                    worksheet.column_dimensions[column_letter].width = adjusted_width
+        else:
+            # Fallback: Create simple Excel without pandas
+            from openpyxl import Workbook
+            workbook = Workbook()
+            worksheet = workbook.active
+            worksheet.title = 'Production Report'
             
-            # Style the header
-            from openpyxl.styles import Font, PatternFill, Alignment
-            header_font = Font(bold=True, color="FFFFFF")
-            header_fill = PatternFill(start_color="366092", end_color="366092", fill_type="solid")
+            if sold_items:
+                # Add headers
+                headers = list(sold_items[0].keys())
+                for col, header in enumerate(headers, 1):
+                    worksheet.cell(row=1, column=col, value=header)
+                
+                # Add data
+                for row, item in enumerate(sold_items, 2):
+                    for col, header in enumerate(headers, 1):
+                        worksheet.cell(row=row, column=col, value=item.get(header, ''))
             
-            for cell in worksheet[1]:
-                cell.font = header_font
-                cell.fill = header_fill
-                cell.alignment = Alignment(horizontal="center")
-            
-            # Auto-adjust column widths
-            for column in worksheet.columns:
-                max_length = 0
-                column_letter = column[0].column_letter
-                for cell in column:
-                    try:
-                        if len(str(cell.value)) > max_length:
-                            max_length = len(str(cell.value))
-                    except:
-                        pass
-                adjusted_width = min(max_length + 2, 50)
-                worksheet.column_dimensions[column_letter].width = adjusted_width
+            workbook.save(output)
         
         output.seek(0)
         
@@ -4756,40 +4882,61 @@ def export_delivery_excel():
                             'Total Amount': sale_data.get('total_price', 0)
                         })
         
-        # Create DataFrame
-        df = pd.DataFrame(delivered_orders)
-        
         # Create Excel file in memory
         output = BytesIO()
-        with pd.ExcelWriter(output, engine='openpyxl') as writer:
-            df.to_excel(writer, sheet_name='Delivery Report', index=False)
+        
+        if PANDAS_AVAILABLE and delivered_orders:
+            # Create DataFrame
+            df = pd.DataFrame(delivered_orders)
             
-            # Get the workbook and worksheet
-            workbook = writer.book
-            worksheet = writer.sheets['Delivery Report']
+            with pd.ExcelWriter(output, engine='openpyxl') as writer:
+                df.to_excel(writer, sheet_name='Delivery Report', index=False)
+                
+                # Get the workbook and worksheet
+                workbook = writer.book
+                worksheet = writer.sheets['Delivery Report']
+                
+                # Style the header
+                from openpyxl.styles import Font, PatternFill, Alignment
+                header_font = Font(bold=True, color="FFFFFF")
+                header_fill = PatternFill(start_color="28a745", end_color="28a745", fill_type="solid")
+                
+                for cell in worksheet[1]:
+                    cell.font = header_font
+                    cell.fill = header_fill
+                    cell.alignment = Alignment(horizontal="center")
+                
+                # Auto-adjust column widths
+                for column in worksheet.columns:
+                    max_length = 0
+                    column_letter = column[0].column_letter
+                    for cell in column:
+                        try:
+                            if len(str(cell.value)) > max_length:
+                                max_length = len(str(cell.value))
+                        except:
+                            pass
+                    adjusted_width = min(max_length + 2, 50)
+                    worksheet.column_dimensions[column_letter].width = adjusted_width
+        else:
+            # Fallback: Create simple Excel without pandas
+            from openpyxl import Workbook
+            workbook = Workbook()
+            worksheet = workbook.active
+            worksheet.title = 'Delivery Report'
             
-            # Style the header
-            from openpyxl.styles import Font, PatternFill, Alignment
-            header_font = Font(bold=True, color="FFFFFF")
-            header_fill = PatternFill(start_color="28a745", end_color="28a745", fill_type="solid")
+            if delivered_orders:
+                # Add headers
+                headers = list(delivered_orders[0].keys())
+                for col, header in enumerate(headers, 1):
+                    worksheet.cell(row=1, column=col, value=header)
+                
+                # Add data
+                for row, item in enumerate(delivered_orders, 2):
+                    for col, header in enumerate(headers, 1):
+                        worksheet.cell(row=row, column=col, value=item.get(header, ''))
             
-            for cell in worksheet[1]:
-                cell.font = header_font
-                cell.fill = header_fill
-                cell.alignment = Alignment(horizontal="center")
-            
-            # Auto-adjust column widths
-            for column in worksheet.columns:
-                max_length = 0
-                column_letter = column[0].column_letter
-                for cell in column:
-                    try:
-                        if len(str(cell.value)) > max_length:
-                            max_length = len(str(cell.value))
-                    except:
-                        pass
-                adjusted_width = min(max_length + 2, 50)
-                worksheet.column_dimensions[column_letter].width = adjusted_width
+            workbook.save(output)
         
         output.seek(0)
         
