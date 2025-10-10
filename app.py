@@ -5088,154 +5088,99 @@ def export_sales_excel():
         # OPTIMIZATION: Create Excel file in memory with optimized settings
         output = BytesIO()
         
-        if PANDAS_AVAILABLE:
-            with pd.ExcelWriter(output, engine='openpyxl', options={'remove_timezone': True}) as writer:
-                # Sheet 1: Sold Items
-                if sales_data:
-                    df_sales = pd.DataFrame(sales_data)
-                    df_sales.to_excel(writer, sheet_name='Sold Items', index=False)
-                    
-                    # Style the sold items sheet
-                    workbook = writer.book
-                    worksheet = writer.sheets['Sold Items']
-                    from openpyxl.styles import Font, PatternFill, Alignment
-                    header_font = Font(bold=True, color="FFFFFF")
-                    header_fill = PatternFill(start_color="28a745", end_color="28a745", fill_type="solid")
-                    
-                    for cell in worksheet[1]:
-                        cell.font = header_font
-                        cell.fill = header_fill
-                        cell.alignment = Alignment(horizontal="center")
-                    
-                    # Create charts for top selling products
-                    _create_sales_charts(df_sales, writer, 'Top Selling Products', 'daily')
-                
-                # Sheet 2: Returned Items
-                if returned_data:
-                    df_returns = pd.DataFrame(returned_data)
-                    df_returns.to_excel(writer, sheet_name='Returned Items', index=False)
-                    
-                    # Style the returned items sheet
-                    worksheet = writer.sheets['Returned Items']
-                    header_fill = PatternFill(start_color="dc3545", end_color="dc3545", fill_type="solid")
-                    
-                    for cell in worksheet[1]:
-                        cell.font = header_font
-                        cell.fill = header_fill
-                        cell.alignment = Alignment(horizontal="center")
-                    
-                    # Create charts for top returned products
-                    _create_sales_charts(df_returns, writer, 'Top Returned Products', 'daily')
-                
-                # Sheet 3: Summary
-                summary_data = {
-                    'Metric': ['Total Sold Items', 'Total Returned Items', 'Total Revenue', 'Total Returns Value'],
-                    'Value': [
-                        len(sales_data),
-                        len(returned_data),
-                        sum(item['Total Price'] for item in sales_data),
-                        sum(item['Total Price'] for item in returned_data)
-                    ]
-                }
-                summary_df = pd.DataFrame(summary_data)
-                summary_df.to_excel(writer, sheet_name='Summary', index=False)
-                
-                # Style the summary sheet
-                worksheet = writer.sheets['Summary']
-                header_fill = PatternFill(start_color="007bff", end_color="007bff", fill_type="solid")
-                
-                for cell in worksheet[1]:
-                    cell.font = header_font
-                    cell.fill = header_fill
-                    cell.alignment = Alignment(horizontal="center")
-                
-                # Sheet 4: All Sales Data (Original format)
-                all_data = sales_data + returned_data
-                if all_data:
-                    df_all = pd.DataFrame(all_data)
-                    df_all.to_excel(writer, sheet_name='All Sales Data', index=False)
-                    
-                    # Style the all sales sheet
-                    worksheet = writer.sheets['All Sales Data']
-                    header_fill = PatternFill(start_color="6c757d", end_color="6c757d", fill_type="solid")
-                    
-                    for cell in worksheet[1]:
-                        cell.font = header_font
-                        cell.fill = header_fill
-                        cell.alignment = Alignment(horizontal="center")
-        else:
-            # Fallback: Create Excel without pandas
-            workbook = Workbook()
-            worksheet = workbook.active
-            worksheet.title = 'Sales Report'
+        # Create Excel without pandas (works on Render)
+        from openpyxl import Workbook
+        workbook = Workbook()
+        
+        # Remove default sheet and create new ones
+        workbook.remove(workbook.active)
+        
+        # Sheet 1: Sold Items
+        if sales_data:
+            sold_sheet = workbook.create_sheet('Sold Items')
+            headers = ['Order ID', 'Customer Name', 'Phone', 'Address', 'Product', 'Size', 'Color',
+                      'Quantity', 'Unit Price', 'Total Price', 'Order Date', 'Status', 
+                      'Delivery Type', 'Advance Payment', 'Remaining Amount']
             
-            # Remove default sheet and create new ones
-            workbook.remove(workbook.active)
+            for col, header in enumerate(headers, 1):
+                sold_sheet.cell(row=1, column=col, value=header)
             
-            # Sheet 1: Sold Items
-            if sales_data:
-                sold_sheet = workbook.create_sheet('Sold Items')
-                headers = ['Order ID', 'Customer Name', 'Phone', 'Address', 'Product', 'Size', 'Color',
-                          'Quantity', 'Unit Price', 'Total Price', 'Order Date', 'Status', 
-                          'Delivery Type', 'Advance Payment', 'Remaining Amount']
-                
-                for col, header in enumerate(headers, 1):
-                    sold_sheet.cell(row=1, column=col, value=header)
-                
-                for row, sale in enumerate(sales_data, 2):
-                    sold_sheet.cell(row=row, column=1, value=sale.get('Order ID', ''))
-                    sold_sheet.cell(row=row, column=2, value=sale.get('Customer Name', ''))
-                    sold_sheet.cell(row=row, column=3, value=sale.get('Phone', ''))
-                    sold_sheet.cell(row=row, column=4, value=sale.get('Address', ''))
-                    sold_sheet.cell(row=row, column=5, value=sale.get('Product', ''))
-                    sold_sheet.cell(row=row, column=6, value=sale.get('Size', ''))
-                    sold_sheet.cell(row=row, column=7, value=sale.get('Color', ''))
-                    sold_sheet.cell(row=row, column=8, value=sale.get('Quantity', ''))
-                    sold_sheet.cell(row=row, column=9, value=sale.get('Unit Price', ''))
-                    sold_sheet.cell(row=row, column=10, value=sale.get('Total Price', ''))
-                    sold_sheet.cell(row=row, column=11, value=sale.get('Order Date', ''))
-                    sold_sheet.cell(row=row, column=12, value=sale.get('Status', ''))
-                    sold_sheet.cell(row=row, column=13, value=sale.get('Delivery Type', ''))
-                    sold_sheet.cell(row=row, column=14, value=sale.get('Advance Payment', ''))
-                    sold_sheet.cell(row=row, column=15, value=sale.get('Remaining Amount', ''))
+            for row, sale in enumerate(sales_data, 2):
+                sold_sheet.cell(row=row, column=1, value=sale.get('Order ID', ''))
+                sold_sheet.cell(row=row, column=2, value=sale.get('Customer Name', ''))
+                sold_sheet.cell(row=row, column=3, value=sale.get('Phone', ''))
+                sold_sheet.cell(row=row, column=4, value=sale.get('Address', ''))
+                sold_sheet.cell(row=row, column=5, value=sale.get('Product', ''))
+                sold_sheet.cell(row=row, column=6, value=sale.get('Size', ''))
+                sold_sheet.cell(row=row, column=7, value=sale.get('Color', ''))
+                sold_sheet.cell(row=row, column=8, value=sale.get('Quantity', ''))
+                sold_sheet.cell(row=row, column=9, value=sale.get('Unit Price', ''))
+                sold_sheet.cell(row=row, column=10, value=sale.get('Total Price', ''))
+                sold_sheet.cell(row=row, column=11, value=sale.get('Order Date', ''))
+                sold_sheet.cell(row=row, column=12, value=sale.get('Status', ''))
+                sold_sheet.cell(row=row, column=13, value=sale.get('Delivery Type', ''))
+                sold_sheet.cell(row=row, column=14, value=sale.get('Advance Payment', ''))
+                sold_sheet.cell(row=row, column=15, value=sale.get('Remaining Amount', ''))
+        
+        # Sheet 2: Returned Items
+        if returned_data:
+            returned_sheet = workbook.create_sheet('Returned Items')
+            for col, header in enumerate(headers, 1):
+                returned_sheet.cell(row=1, column=col, value=header)
             
-            # Sheet 2: Returned Items
-            if returned_data:
-                returned_sheet = workbook.create_sheet('Returned Items')
-                for col, header in enumerate(headers, 1):
-                    returned_sheet.cell(row=1, column=col, value=header)
-                
-                for row, sale in enumerate(returned_data, 2):
-                    returned_sheet.cell(row=row, column=1, value=sale.get('Order ID', ''))
-                    returned_sheet.cell(row=row, column=2, value=sale.get('Customer Name', ''))
-                    returned_sheet.cell(row=row, column=3, value=sale.get('Phone', ''))
-                    returned_sheet.cell(row=row, column=4, value=sale.get('Address', ''))
-                    returned_sheet.cell(row=row, column=5, value=sale.get('Product', ''))
-                    returned_sheet.cell(row=row, column=6, value=sale.get('Size', ''))
-                    returned_sheet.cell(row=row, column=7, value=sale.get('Color', ''))
-                    returned_sheet.cell(row=row, column=8, value=sale.get('Quantity', ''))
-                    returned_sheet.cell(row=row, column=9, value=sale.get('Unit Price', ''))
-                    returned_sheet.cell(row=row, column=10, value=sale.get('Total Price', ''))
-                    returned_sheet.cell(row=row, column=11, value=sale.get('Order Date', ''))
-                    returned_sheet.cell(row=row, column=12, value=sale.get('Status', ''))
-                    returned_sheet.cell(row=row, column=13, value=sale.get('Delivery Type', ''))
-                    returned_sheet.cell(row=row, column=14, value=sale.get('Advance Payment', ''))
-                    returned_sheet.cell(row=row, column=15, value=sale.get('Remaining Amount', ''))
+            for row, sale in enumerate(returned_data, 2):
+                returned_sheet.cell(row=row, column=1, value=sale.get('Order ID', ''))
+                returned_sheet.cell(row=row, column=2, value=sale.get('Customer Name', ''))
+                returned_sheet.cell(row=row, column=3, value=sale.get('Phone', ''))
+                returned_sheet.cell(row=row, column=4, value=sale.get('Address', ''))
+                returned_sheet.cell(row=row, column=5, value=sale.get('Product', ''))
+                returned_sheet.cell(row=row, column=6, value=sale.get('Size', ''))
+                returned_sheet.cell(row=row, column=7, value=sale.get('Color', ''))
+                returned_sheet.cell(row=row, column=8, value=sale.get('Quantity', ''))
+                returned_sheet.cell(row=row, column=9, value=sale.get('Unit Price', ''))
+                returned_sheet.cell(row=row, column=10, value=sale.get('Total Price', ''))
+                returned_sheet.cell(row=row, column=11, value=sale.get('Order Date', ''))
+                returned_sheet.cell(row=row, column=12, value=sale.get('Status', ''))
+                returned_sheet.cell(row=row, column=13, value=sale.get('Delivery Type', ''))
+                returned_sheet.cell(row=row, column=14, value=sale.get('Advance Payment', ''))
+                returned_sheet.cell(row=row, column=15, value=sale.get('Remaining Amount', ''))
+        
+        # Sheet 3: Summary
+        summary_sheet = workbook.create_sheet('Summary')
+        summary_sheet.cell(row=1, column=1, value='Metric')
+        summary_sheet.cell(row=1, column=2, value='Value')
+        summary_sheet.cell(row=2, column=1, value='Total Sold Items')
+        summary_sheet.cell(row=2, column=2, value=len(sales_data))
+        summary_sheet.cell(row=3, column=1, value='Total Returned Items')
+        summary_sheet.cell(row=3, column=2, value=len(returned_data))
+        summary_sheet.cell(row=4, column=1, value='Total Revenue')
+        summary_sheet.cell(row=4, column=2, value=sum(item.get('Total Price', 0) for item in sales_data))
+        summary_sheet.cell(row=5, column=1, value='Total Returns Value')
+        summary_sheet.cell(row=5, column=2, value=sum(item.get('Total Price', 0) for item in returned_data))
+        
+        # Sheet 4: Top Selling Products (Simple table without charts)
+        if product_sales:
+            top_selling_sheet = workbook.create_sheet('Top Selling Products')
+            top_selling_sheet.cell(row=1, column=1, value='Product Name')
+            top_selling_sheet.cell(row=1, column=2, value='Quantity Sold')
             
-            # Sheet 3: Summary
-            summary_sheet = workbook.create_sheet('Summary')
-            summary_sheet.cell(row=1, column=1, value='Metric')
-            summary_sheet.cell(row=1, column=2, value='Value')
-            summary_sheet.cell(row=2, column=1, value='Total Sold Items')
-            summary_sheet.cell(row=2, column=2, value=len(sales_data))
-            summary_sheet.cell(row=3, column=1, value='Total Returned Items')
-            summary_sheet.cell(row=3, column=2, value=len(returned_data))
-            summary_sheet.cell(row=4, column=1, value='Total Revenue')
-            summary_sheet.cell(row=4, column=2, value=sum(item.get('Total Price', 0) for item in sales_data))
-            summary_sheet.cell(row=5, column=1, value='Total Returns Value')
-            summary_sheet.cell(row=5, column=2, value=sum(item.get('Total Price', 0) for item in returned_data))
+            sorted_products = sorted(product_sales.items(), key=lambda x: x[1], reverse=True)
+            for row, (product, quantity) in enumerate(sorted_products[:10], 2):  # Top 10
+                top_selling_sheet.cell(row=row, column=1, value=product)
+                top_selling_sheet.cell(row=row, column=2, value=quantity)
+        
+        # Sheet 5: Top Returned Products (Simple table without charts)
+        if product_returns:
+            top_returned_sheet = workbook.create_sheet('Top Returned Products')
+            top_returned_sheet.cell(row=1, column=1, value='Product Name')
+            top_returned_sheet.cell(row=1, column=2, value='Quantity Returned')
             
-            workbook.save(output)
+            sorted_returns = sorted(product_returns.items(), key=lambda x: x[1], reverse=True)
+            for row, (product, quantity) in enumerate(sorted_returns[:10], 2):  # Top 10
+                top_returned_sheet.cell(row=row, column=1, value=product)
+                top_returned_sheet.cell(row=row, column=2, value=quantity)
+        
+        workbook.save(output)
         
         # Prepare file for download
         output.seek(0)
