@@ -12,7 +12,7 @@ try:
     PANDAS_AVAILABLE = True
 except ImportError:
     PANDAS_AVAILABLE = False
-    print("Warning: pandas/matplotlib not available - some features may be limited")
+    # pandas/matplotlib not available - using fallback methods
 from openpyxl import Workbook
 from openpyxl.styles import Font, PatternFill, Alignment
 import qrcode
@@ -133,7 +133,7 @@ def monitor_performance(func):
         end_time = time.time()
         
         execution_time = end_time - start_time
-        if execution_time > 1.0:  # Log slow operations (>1 second)
+        if execution_time > 1.0 and os.environ.get('DEBUG', 'False').lower() == 'true':  # Log slow operations in debug mode only
             print(f"SLOW OPERATION: {func.__name__} took {execution_time:.2f} seconds")
         
         return result
@@ -203,9 +203,11 @@ def initialize_firebase():
                 })
                 db = firestore.client()
                 bucket = storage.bucket()
-                print("✅ Firebase initialized successfully")
+                if os.environ.get('DEBUG', 'False').lower() == 'true':
+                    print("✅ Firebase initialized successfully")
             else:
-                print("⚠️  Firebase service account file not found. Using mock mode.")
+                if os.environ.get('DEBUG', 'False').lower() == 'true':
+                    print("⚠️  Firebase service account file not found. Using mock mode.")
                 # Create mock database for testing
                 db = MockDatabase()
                 bucket = MockStorage()
@@ -213,8 +215,9 @@ def initialize_firebase():
             db = firestore.client()
             bucket = storage.bucket()
     except Exception as e:
-        print(f"⚠️  Firebase initialization failed: {e}")
-        print("Using mock mode for testing.")
+        if os.environ.get('DEBUG', 'False').lower() == 'true':
+            print(f"⚠️  Firebase initialization failed: {e}")
+            print("Using mock mode for testing.")
         db = MockDatabase()
         bucket = MockStorage()
 
@@ -1565,9 +1568,11 @@ def customers():
         
         customers_list.append(customer_data)
     
-    print(f"DEBUG: Found {len(customers_list)} customers")
-    for customer in customers_list:
-        print(f"DEBUG: Customer - ID: {customer.get('id')}, Name: {customer.get('name')}, Phone: {customer.get('phone')}, Orders: {customer.get('total_orders')}, Spent: {customer.get('total_spent')}")
+    # Debug info available in development mode only
+    if os.environ.get('DEBUG', 'False').lower() == 'true':
+        print(f"DEBUG: Found {len(customers_list)} customers")
+        for customer in customers_list:
+            print(f"DEBUG: Customer - ID: {customer.get('id')}, Name: {customer.get('name')}, Phone: {customer.get('phone')}, Orders: {customer.get('total_orders')}, Spent: {customer.get('total_spent')}")
     
     return render_template('customers.html', customers=customers_list)
 
