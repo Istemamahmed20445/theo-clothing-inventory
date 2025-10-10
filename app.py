@@ -5047,7 +5047,12 @@ def export_sales_excel():
                     delivery_option = sale_data.get('delivery_option', 'no_delivery')
                     delivery_type = 'Inside Dhaka' if delivery_option == 'inside_dhaka' else 'Outside Dhaka' if delivery_option == 'outside_dhaka' else 'Pickup'
                     
-                    # Create the item data
+                    # Check if this is a returned item first
+                    order_status = sale_data.get('order_status', '')
+                    item_status = sale_data.get('item_status', '')
+                    is_returned = order_status == 'returned' or item_status == 'returned'
+                    
+                    # Create the base item data
                     item_data = {
                         'Order ID': sale_data.get('order_id', ''),
                         'Customer Name': sale_data.get('customer_name', ''),
@@ -5066,11 +5071,13 @@ def export_sales_excel():
                         'Remaining Amount': sale_data.get('remaining_amount', 0)
                     }
                     
-                    # Check if this is a returned item
-                    order_status = sale_data.get('order_status', '')
-                    item_status = sale_data.get('item_status', '')
-                    
-                    if order_status == 'returned' or item_status == 'returned':
+                    if is_returned:
+                        # Add return-specific fields
+                        item_data.update({
+                            'Return Date': sale_data.get('return_date', sale_data.get('updated_at', '')).strftime('%Y-%m-%d') if sale_data.get('return_date') or sale_data.get('updated_at') else '',
+                            'Return Reason': sale_data.get('return_reason', sale_data.get('notes', 'No reason provided')),
+                            'Refund Amount': sale_data.get('refund_amount', sale_data.get('total_price', 0))
+                        })
                         returned_data.append(item_data)
                         # Track product returns for charts
                         if product_name:
@@ -5122,10 +5129,15 @@ def export_sales_excel():
                 sold_sheet.cell(row=row, column=14, value=sale.get('Advance Payment', ''))
                 sold_sheet.cell(row=row, column=15, value=sale.get('Remaining Amount', ''))
         
-        # Sheet 2: Returned Items
+        # Sheet 2: Returned Items (Enhanced with return details)
         if returned_data:
             returned_sheet = workbook.create_sheet('Returned Items')
-            for col, header in enumerate(headers, 1):
+            # Enhanced headers for returned items
+            returned_headers = ['Order ID', 'Customer Name', 'Phone', 'Address', 'Product', 'Size', 'Color',
+                               'Quantity', 'Unit Price', 'Total Price', 'Original Order Date', 'Return Date', 
+                               'Return Status', 'Return Reason', 'Delivery Type', 'Advance Payment', 'Refund Amount']
+            
+            for col, header in enumerate(returned_headers, 1):
                 returned_sheet.cell(row=1, column=col, value=header)
             
             for row, sale in enumerate(returned_data, 2):
@@ -5139,11 +5151,13 @@ def export_sales_excel():
                 returned_sheet.cell(row=row, column=8, value=sale.get('Quantity', ''))
                 returned_sheet.cell(row=row, column=9, value=sale.get('Unit Price', ''))
                 returned_sheet.cell(row=row, column=10, value=sale.get('Total Price', ''))
-                returned_sheet.cell(row=row, column=11, value=sale.get('Order Date', ''))
-                returned_sheet.cell(row=row, column=12, value=sale.get('Status', ''))
-                returned_sheet.cell(row=row, column=13, value=sale.get('Delivery Type', ''))
-                returned_sheet.cell(row=row, column=14, value=sale.get('Advance Payment', ''))
-                returned_sheet.cell(row=row, column=15, value=sale.get('Remaining Amount', ''))
+                returned_sheet.cell(row=row, column=11, value=sale.get('Order Date', ''))  # Original order date
+                returned_sheet.cell(row=row, column=12, value=sale.get('Return Date', ''))  # When it was returned
+                returned_sheet.cell(row=row, column=13, value=sale.get('Status', ''))  # Return status
+                returned_sheet.cell(row=row, column=14, value=sale.get('Return Reason', ''))  # Why it was returned
+                returned_sheet.cell(row=row, column=15, value=sale.get('Delivery Type', ''))
+                returned_sheet.cell(row=row, column=16, value=sale.get('Advance Payment', ''))
+                returned_sheet.cell(row=row, column=17, value=sale.get('Refund Amount', ''))  # Amount refunded
         
         # Sheet 3: Summary
         summary_sheet = workbook.create_sheet('Summary')
@@ -5179,6 +5193,53 @@ def export_sales_excel():
             for row, (product, quantity) in enumerate(sorted_returns[:10], 2):  # Top 10
                 top_returned_sheet.cell(row=row, column=1, value=product)
                 top_returned_sheet.cell(row=row, column=2, value=quantity)
+        
+        # Sheet 6: Customer Return Analysis
+        if returned_data:
+            customer_returns_sheet = workbook.create_sheet('Customer Return Analysis')
+            customer_returns_sheet.cell(row=1, column=1, value='Customer Name')
+            customer_returns_sheet.cell(row=1, column=2, value='Phone')
+            customer_returns_sheet.cell(row=1, column=3, value='Total Returns')
+            customer_returns_sheet.cell(row=1, column=4, value='Total Return Value')
+            customer_returns_sheet.cell(row=1, column=5, value='Most Returned Product')
+            customer_returns_sheet.cell(row=1, column=6, value='Return Reasons')
+            
+            # Group returns by customer
+            customer_return_stats = {}
+            for return_item in returned_data:
+                customer_name = return_item.get('Customer Name', 'Unknown')
+                customer_phone = return_item.get('Phone', '')
+                product = return_item.get('Product', '')
+                return_reason = return_item.get('Return Reason', 'No reason')
+                return_value = return_item.get('Total Price', 0)
+                
+                if customer_name not in customer_return_stats:
+                    customer_return_stats[customer_name] = {
+                        'phone': customer_phone,
+                        'total_returns': 0,
+                        'total_value': 0,
+                        'products': {},
+                        'reasons': set()
+                    }
+                
+                customer_return_stats[customer_name]['total_returns'] += 1
+                customer_return_stats[customer_name]['total_value'] += return_value
+                customer_return_stats[customer_name]['products'][product] = customer_return_stats[customer_name]['products'].get(product, 0) + 1
+                customer_return_stats[customer_name]['reasons'].add(return_reason)
+            
+            # Write customer analysis data
+            row = 2
+            for customer_name, stats in customer_return_stats.items():
+                most_returned_product = max(stats['products'].items(), key=lambda x: x[1])[0] if stats['products'] else 'N/A'
+                reasons_str = ', '.join(list(stats['reasons'])[:3])  # Top 3 reasons
+                
+                customer_returns_sheet.cell(row=row, column=1, value=customer_name)
+                customer_returns_sheet.cell(row=row, column=2, value=stats['phone'])
+                customer_returns_sheet.cell(row=row, column=3, value=stats['total_returns'])
+                customer_returns_sheet.cell(row=row, column=4, value=stats['total_value'])
+                customer_returns_sheet.cell(row=row, column=5, value=most_returned_product)
+                customer_returns_sheet.cell(row=row, column=6, value=reasons_str)
+                row += 1
         
         workbook.save(output)
         
