@@ -21,7 +21,14 @@ def main():
     print("=" * 60)
     
     try:
-        app.run(host='0.0.0.0', port=port, debug=debug)
+        # Use gunicorn for production
+        if os.environ.get('RENDER'):
+            # Running on Render - use gunicorn
+            import gunicorn.app.wsgiapp as wsgi
+            wsgi.run()
+        else:
+            # Local development
+            app.run(host='0.0.0.0', port=port, debug=debug)
     except Exception as e:
         print(f"❌ Error starting server: {e}")
 
