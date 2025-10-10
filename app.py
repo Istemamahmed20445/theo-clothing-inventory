@@ -4,10 +4,15 @@ from firebase_admin import credentials, firestore, storage
 from google.cloud.firestore_v1 import FieldFilter
 import os
 from datetime import datetime, timedelta
-import pandas as pd
-import matplotlib.pyplot as plt
-import matplotlib
-matplotlib.use('Agg')  # Use non-interactive backend
+try:
+    import pandas as pd
+    import matplotlib.pyplot as plt
+    import matplotlib
+    matplotlib.use('Agg')  # Use non-interactive backend
+    PANDAS_AVAILABLE = True
+except ImportError:
+    PANDAS_AVAILABLE = False
+    print("Warning: pandas/matplotlib not available - some features may be limited")
 from openpyxl import Workbook
 from openpyxl.styles import Font, PatternFill, Alignment
 import qrcode
@@ -4911,54 +4916,79 @@ def export_sales_excel():
                         product_sales[product_name] += sale_data.get('quantity', 0)
         
         # OPTIMIZATION: Create DataFrame more efficiently
-        if sales_data:
+        if PANDAS_AVAILABLE and sales_data:
             df = pd.DataFrame(sales_data)
-        else:
+        elif PANDAS_AVAILABLE:
             # Create empty DataFrame with proper columns
             df = pd.DataFrame(columns=['Order ID', 'Customer Name', 'Phone', 'Address', 'Product', 
                                      'Quantity', 'Unit Price', 'Total Price', 'Order Date', 
                                      'Status', 'Delivery Type', 'Advance Payment', 'Remaining Amount'])
+        else:
+            # Fallback: create simple Excel without pandas
+            df = None
         
         # OPTIMIZATION: Create Excel file in memory with optimized settings
         output = BytesIO()
-        with pd.ExcelWriter(output, engine='openpyxl', options={'remove_timezone': True}) as writer:
-            # Main sales data sheet
-            df.to_excel(writer, sheet_name='Sales Report', index=False)
-            
-            # Get the workbook and worksheet
-            workbook = writer.book
-            worksheet = writer.sheets['Sales Report']
-            
-            # Style the header
-            from openpyxl.styles import Font, PatternFill, Alignment
-            header_font = Font(bold=True, color="FFFFFF")
-            header_fill = PatternFill(start_color="dc3545", end_color="dc3545", fill_type="solid")
-            
-            for cell in worksheet[1]:
-                cell.font = header_font
-                cell.fill = header_fill
-                cell.alignment = Alignment(horizontal="center")
-            
-            # Auto-adjust column widths
-            for column in worksheet.columns:
-                max_length = 0
-                column_letter = column[0].column_letter
-                for cell in column:
-                    try:
-                        if len(str(cell.value)) > max_length:
-                            max_length = len(str(cell.value))
-                    except:
-                        pass
-                adjusted_width = min(max_length + 2, 50)
-                worksheet.column_dimensions[column_letter].width = adjusted_width
-            
-            # Create product sales summary sheet
-            if product_sales:
-                product_df = pd.DataFrame(list(product_sales.items()), columns=['Product', 'Total Quantity Sold'])
-                product_df = product_df.sort_values('Total Quantity Sold', ascending=False)
-                product_df.to_excel(writer, sheet_name='Product Summary', index=False)
+        
+        if PANDAS_AVAILABLE and df is not None:
+            with pd.ExcelWriter(output, engine='openpyxl', options={'remove_timezone': True}) as writer:
+                # Main sales data sheet
+                df.to_excel(writer, sheet_name='Sales Report', index=False)
                 
-                # Style the product summary sheet
+                # Get the workbook and worksheet
+                workbook = writer.book
+                worksheet = writer.sheets['Sales Report']
+                
+                # Style the header
+                from openpyxl.styles import Font, PatternFill, Alignment
+                header_font = Font(bold=True, color="FFFFFF")
+                header_fill = PatternFill(start_color="dc3545", end_color="dc3545", fill_type="solid")
+                
+                for cell in worksheet[1]:
+                    cell.font = header_font
+                    cell.fill = header_fill
+        else:
+            # Fallback: Create Excel without pandas
+            workbook = Workbook()
+            worksheet = workbook.active
+            worksheet.title = 'Sales Report'
+            
+            # Add headers
+            headers = ['Order ID', 'Customer Name', 'Phone', 'Address', 'Product', 
+                      'Quantity', 'Unit Price', 'Total Price', 'Order Date', 
+                      'Status', 'Delivery Type', 'Advance Payment', 'Remaining Amount']
+            
+            for col, header in enumerate(headers, 1):
+                worksheet.cell(row=1, column=col, value=header)
+            
+            # Add data
+            for row, sale in enumerate(sales_data, 2):
+                worksheet.cell(row=row, column=1, value=sale.get('Order ID', ''))
+                worksheet.cell(row=row, column=2, value=sale.get('Customer Name', ''))
+                worksheet.cell(row=row, column=3, value=sale.get('Phone', ''))
+                worksheet.cell(row=row, column=4, value=sale.get('Address', ''))
+                worksheet.cell(row=row, column=5, value=sale.get('Product', ''))
+                worksheet.cell(row=row, column=6, value=sale.get('Quantity', ''))
+                worksheet.cell(row=row, column=7, value=sale.get('Unit Price', ''))
+                worksheet.cell(row=row, column=8, value=sale.get('Total Price', ''))
+                worksheet.cell(row=row, column=9, value=sale.get('Order Date', ''))
+                worksheet.cell(row=row, column=10, value=sale.get('Status', ''))
+                worksheet.cell(row=row, column=11, value=sale.get('Delivery Type', ''))
+                worksheet.cell(row=row, column=12, value=sale.get('Advance Payment', ''))
+                worksheet.cell(row=row, column=13, value=sale.get('Remaining Amount', ''))
+            
+            workbook.save(output)
+        
+        # Prepare file for download
+        output.seek(0)
+        
+        # Return the Excel file
+        return send_file(
+            io.BytesIO(output.getvalue()),
+            mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            as_attachment=True,
+            download_name=f'sales_report_{selected_date}.xlsx'
+        )
                 product_worksheet = writer.sheets['Product Summary']
                 for cell in product_worksheet[1]:
                     cell.font = header_font
