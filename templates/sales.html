@@ -839,6 +839,7 @@ function showNotification(message, type = 'info') {
 // Product Grid Functions
 let allProducts = [];
 let filteredProducts = [];
+let selectedProductId = null; // Track selected product globally
 
 // Initialize products data
 function initializeProducts() {
@@ -1003,11 +1004,20 @@ function renderProductGrid() {
 
 // Select product from grid
 function selectProductFromGrid(productId) {
+    console.log('Product selected from grid:', productId);
+    
     const product = allProducts.find(p => p.id === productId);
     if (!product) {
+        console.log('Product not found in allProducts array');
         showNotification('Product not found!', 'error');
         return;
     }
+    
+    console.log('Product found:', product);
+    
+    // Set global selected product ID
+    selectedProductId = productId;
+    console.log('Selected product ID set to:', selectedProductId);
     
     // Clear previous selection
     clearProductSelection();
@@ -1071,6 +1081,9 @@ function showProductSelectionForm(product) {
 
 // Clear product selection
 function clearProductSelection() {
+    // Clear global selected product ID
+    selectedProductId = null;
+    
     // Hide form
     const form = document.getElementById('productSelectionForm');
     if (form) form.classList.add('hidden');
@@ -1121,33 +1134,50 @@ function loadSizesAndColors() {
 // Calculate grid item total
 function calculateGridItemTotal() {
     const quantity = parseInt(document.getElementById('gridQuantity').value) || 1;
-    const selectedCard = document.querySelector('.product-card.ring-4') || 
-                        document.querySelector('.product-card .selected-indicator:not(.hidden)')?.closest('.product-card');
     
-    if (!selectedCard) {
+    // Check if product is selected using global variable
+    if (!selectedProductId) {
         document.getElementById('gridItemTotal').textContent = '৳0.00';
         return;
     }
     
-    const price = parseFloat(selectedCard.getAttribute('data-product-price')) || 0;
+    // Find the selected product from allProducts array
+    const selectedProduct = allProducts.find(p => p.id === selectedProductId);
+    if (!selectedProduct) {
+        document.getElementById('gridItemTotal').textContent = '৳0.00';
+        return;
+    }
+    
+    const price = selectedProduct.selling_price;
     const total = price * quantity;
     document.getElementById('gridItemTotal').textContent = `৳${total.toFixed(2)}`;
 }
 
 // Add selected product to cart
 function addSelectedProductToCart() {
-    // Find selected product by checking for the ring-4 class or selected indicator
-    const selectedCard = document.querySelector('.product-card.ring-4') || 
-                        document.querySelector('.product-card .selected-indicator:not(.hidden)')?.closest('.product-card');
+    console.log('Add to cart clicked!');
+    console.log('Selected Product ID:', selectedProductId);
     
-    if (!selectedCard) {
+    // Check if product is selected using global variable
+    if (!selectedProductId) {
+        console.log('No product selected');
         showNotification('Please select a product first!', 'error');
         return;
     }
     
-    const productId = selectedCard.getAttribute('data-product-id');
-    const productName = selectedCard.getAttribute('data-product-name');
-    const price = parseFloat(selectedCard.getAttribute('data-product-price'));
+    // Find the selected product from allProducts array
+    const selectedProduct = allProducts.find(p => p.id === selectedProductId);
+    if (!selectedProduct) {
+        console.log('Product not found in allProducts array');
+        showNotification('Selected product not found!', 'error');
+        return;
+    }
+    
+    console.log('Selected product found:', selectedProduct);
+    
+    const productId = selectedProduct.id;
+    const productName = selectedProduct.name;
+    const price = selectedProduct.selling_price;
     const quantity = parseInt(document.getElementById('gridQuantity').value);
     const sizeId = document.getElementById('gridSizeSelect').value;
     const colorId = document.getElementById('gridColorSelect').value;
@@ -1516,4 +1546,5 @@ document.addEventListener('DOMContentLoaded', function() {
     document.getElementById('gridColorSelect')?.addEventListener('change', calculateGridItemTotal);
 });
 </script>
+{% endblock %}
 {% endblock %}
