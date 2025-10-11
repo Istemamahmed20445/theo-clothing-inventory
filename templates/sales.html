@@ -1004,30 +1004,25 @@ function renderProductGrid() {
 
 // Select product from grid
 function selectProductFromGrid(productId) {
+    console.log('=== PRODUCT SELECTION DEBUG ===');
     console.log('Product selected from grid:', productId);
+    console.log('All Products Array Length:', allProducts.length);
     
     const product = allProducts.find(p => p.id === productId);
     if (!product) {
-        console.log('Product not found in allProducts array');
+        console.log('ERROR: Product not found in allProducts array');
         showNotification('Product not found!', 'error');
         return;
     }
     
     console.log('Product found:', product);
     
+    // Clear previous selection first (but preserve the new selection)
+    clearVisualSelection();
+    
     // Set global selected product ID
     selectedProductId = productId;
-    console.log('Selected product ID set to:', selectedProductId);
-    
-    // Clear previous selection
-    clearProductSelection();
-    
-    // Update visual selection feedback
-    document.querySelectorAll('.product-card').forEach(card => {
-        card.classList.remove('ring-4', 'ring-blue-500', 'bg-blue-50', 'transform', 'scale-105');
-        const indicator = card.querySelector('.selected-indicator');
-        if (indicator) indicator.classList.add('hidden');
-    });
+    console.log('SUCCESS: Selected product ID set to:', selectedProductId);
     
     // Highlight selected card
     const selectedCard = document.querySelector(`[data-product-id="${productId}"]`);
@@ -1079,7 +1074,17 @@ function showProductSelectionForm(product) {
     form.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 }
 
-// Clear product selection
+// Clear visual selection only (preserves selectedProductId)
+function clearVisualSelection() {
+    // Clear visual selection
+    document.querySelectorAll('.product-card').forEach(card => {
+        card.classList.remove('ring-4', 'ring-blue-500', 'bg-blue-50', 'transform', 'scale-105');
+        const indicator = card.querySelector('.selected-indicator');
+        if (indicator) indicator.classList.add('hidden');
+    });
+}
+
+// Clear product selection completely
 function clearProductSelection() {
     // Clear global selected product ID
     selectedProductId = null;
@@ -1089,11 +1094,7 @@ function clearProductSelection() {
     if (form) form.classList.add('hidden');
     
     // Clear visual selection
-    document.querySelectorAll('.product-card').forEach(card => {
-        card.classList.remove('ring-4', 'ring-blue-500', 'bg-blue-50', 'transform', 'scale-105');
-        const indicator = card.querySelector('.selected-indicator');
-        if (indicator) indicator.classList.add('hidden');
-    });
+    clearVisualSelection();
     
     // Reset form fields
     document.getElementById('gridSizeSelect').value = '';
@@ -1155,12 +1156,14 @@ function calculateGridItemTotal() {
 
 // Add selected product to cart
 function addSelectedProductToCart() {
+    console.log('=== ADD TO CART DEBUG ===');
     console.log('Add to cart clicked!');
     console.log('Selected Product ID:', selectedProductId);
+    console.log('All Products Array Length:', allProducts.length);
     
     // Check if product is selected using global variable
     if (!selectedProductId) {
-        console.log('No product selected');
+        console.log('ERROR: No product selected - selectedProductId is null');
         showNotification('Please select a product first!', 'error');
         return;
     }
