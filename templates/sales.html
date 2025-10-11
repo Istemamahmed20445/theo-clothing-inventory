@@ -417,17 +417,10 @@ function updateAdvancePayment() {
 }
 
 function addToCart() {
-    console.log('=== ADD TO CART DEBUG ===');
-    console.log('Cart before adding:', cart);
-    
     const productSelect = document.getElementById('productSelect');
     const selectedOption = productSelect.options[productSelect.selectedIndex];
     
-    console.log('Product select value:', productSelect.value);
-    console.log('Selected option:', selectedOption);
-    
     if (!selectedOption.value) {
-        console.log('ERROR: No product selected');
         alert('Please select a product');
         return;
     }
@@ -436,11 +429,7 @@ function addToCart() {
     const phoneInput = document.getElementById('customerPhone');
     const customerPhone = phoneInput.dataset.formattedPhone || phoneInput.value.trim();
     
-    console.log('Customer name:', customerName);
-    console.log('Customer phone:', customerPhone);
-    
     if (!customerName || !customerPhone) {
-        console.log('ERROR: Missing customer info');
         alert('Please fill in customer name and phone number first');
         return;
     }
@@ -450,13 +439,9 @@ function addToCart() {
     const category = document.getElementById('categorySelect').value;
     const size = document.getElementById('sizeSelect').value;
     const color = document.getElementById('colorSelect').value;
-    const quantity = parseInt(document.getElementById('quantity').value);
-    const unitPrice = parseFloat(document.getElementById('unitPrice').value);
-    const itemTotal = parseFloat(document.getElementById('itemTotal').value);
-    
-    console.log('Product details:', {
-        productId, productName, category, size, color, quantity, unitPrice, itemTotal
-    });
+    const quantity = parseInt(document.getElementById('quantity').value) || 1;
+    const unitPrice = parseFloat(document.getElementById('unitPrice').value) || 0;
+    const itemTotal = parseFloat(document.getElementById('itemTotal').value) || 0;
     
     // Create cart item
     const cartItem = {
@@ -471,21 +456,14 @@ function addToCart() {
         item_total: itemTotal
     };
     
-    console.log('Cart item created:', cartItem);
-    
     // Add to cart
     cart.push(cartItem);
-    
-    console.log('Cart after adding:', cart);
-    console.log('Cart length:', cart.length);
     
     // Update advance payment calculation
     updateAdvancePayment();
     
     // Update cart display
     updateCartDisplay();
-    
-    console.log('Cart display updated');
     
     // Reset form
     resetProductForm();
@@ -495,28 +473,15 @@ function addToCart() {
 }
 
 function updateCartDisplay() {
-    console.log('=== UPDATE CART DISPLAY DEBUG ===');
-    console.log('Cart length:', cart.length);
-    console.log('Cart items:', cart);
-    
     const cartItemsDiv = document.getElementById('cartItems');
     const cartCountSpan = document.getElementById('cartCount');
     const cartSummaryDiv = document.getElementById('cartSummary');
     const cartTotalSpan = document.getElementById('cartTotal');
     
-    console.log('Cart elements found:', {
-        cartItemsDiv: !!cartItemsDiv,
-        cartCountSpan: !!cartCountSpan,
-        cartSummaryDiv: !!cartSummaryDiv,
-        cartTotalSpan: !!cartTotalSpan
-    });
-    
     // Update count
     cartCountSpan.textContent = `${cart.length} item${cart.length !== 1 ? 's' : ''}`;
-    console.log('Cart count updated to:', cartCountSpan.textContent);
     
     if (cart.length === 0) {
-        console.log('Cart is empty, showing empty message');
         cartItemsDiv.innerHTML = `
             <div class="text-center py-8 text-gray-500">
                 <i class="fas fa-shopping-cart text-4xl mb-2"></i>
@@ -529,12 +494,10 @@ function updateCartDisplay() {
     }
     
     // Display cart items
-    console.log('Rendering cart items...');
     let cartHtml = '';
     let totalAmount = 0;
     
-    cart.forEach((item, index) => {
-        console.log(`Processing cart item ${index}:`, item);
+    cart.forEach(item => {
         totalAmount += item.item_total;
         
         cartHtml += `
@@ -564,18 +527,11 @@ function updateCartDisplay() {
     const deliveryCharge = parseFloat(document.getElementById('deliveryCharge').value) || 0;
     const grandTotal = totalAmount + deliveryCharge;
     
-    console.log('Cart HTML generated:', cartHtml);
-    console.log('Total amount:', totalAmount);
-    
     cartItemsDiv.innerHTML = cartHtml;
     
     // Get advance payment amount
     const advancePayment = parseFloat(document.getElementById('advancePayment').value) || 0;
     const remainingAmount = Math.max(0, grandTotal - advancePayment);
-    
-    console.log('Advance payment:', advancePayment);
-    console.log('Grand total:', grandTotal);
-    console.log('Remaining amount:', remainingAmount);
     
     // Display totals with delivery charge and advance payment breakdown
     cartTotalSpan.innerHTML = `
@@ -589,8 +545,6 @@ function updateCartDisplay() {
     `;
     
     cartSummaryDiv.classList.remove('hidden');
-    
-    console.log('Cart display update completed');
 }
 
 function removeFromCart(itemId) {
@@ -842,6 +796,27 @@ function getCategoryNameById(categoryId) {
     const categorySelect = document.getElementById('categorySelect');
     for (let option of categorySelect.options) {
         if (option.value === categoryId) {
+            return option.textContent;
+        }
+    }
+    return 'Unknown';
+}
+
+// Helper functions for cart display
+function getCategoryName(categoryId) {
+    const categorySelect = document.getElementById('categorySelect');
+    for (let option of categorySelect.options) {
+        if (option.value === categoryId) {
+            return option.textContent;
+        }
+    }
+    return 'Unknown';
+}
+
+function getSizeName(sizeId) {
+    const sizeSelect = document.getElementById('sizeSelect');
+    for (let option of sizeSelect.options) {
+        if (option.value === sizeId) {
             return option.textContent;
         }
     }
