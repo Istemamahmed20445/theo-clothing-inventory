@@ -5267,5 +5267,18 @@ def clear_cache():
     cache.clear()
     return jsonify({'success': True, 'message': 'Cache cleared successfully'})
 
+# PWA Routes
+@app.route('/static/manifest.json')
+def serve_manifest():
+    return send_file('static/manifest.json', mimetype='application/json')
+
+@app.route('/static/sw.js')
+def serve_service_worker():
+    return send_file('static/sw.js', mimetype='application/javascript')
+
+@app.route('/offline')
+def offline():
+    return render_template('offline.html')
+
 if __name__ == '__main__':
     app.run(host='192.168.68.103', port=5001, debug=True)

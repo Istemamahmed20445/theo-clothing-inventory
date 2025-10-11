@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+
+{% block title %}Offline - THEO CLOTHING INVENTORY SYSTEM{% endblock %}
+
+{% block content %}
+<div class="min-h-screen flex items-center justify-center bg-gray-50">
+    <div class="max-w-md w-full text-center">
+        <div class="bg-white rounded-lg shadow-lg p-8">
+            <!-- Offline Icon -->
+            <div class="mx-auto h-24 w-24 flex items-center justify-center rounded-full bg-gray-100 mb-6">
+                <i class="fas fa-wifi text-gray-400 text-3xl"></i>
+            </div>
+            
+            <!-- Offline Message -->
+            <h1 class="text-2xl font-bold text-gray-900 mb-4">You're Offline</h1>
+            <p class="text-gray-600 mb-6">
+                It looks like you're not connected to the internet. Some features may not be available.
+            </p>
+            
+            <!-- Try Again Button -->
+            <button onclick="window.location.reload()" 
+                    class="w-full bg-primary text-white px-6 py-3 rounded-lg hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2 mb-4">
+                <i class="fas fa-refresh mr-2"></i>Try Again
+            </button>
+            
+            <!-- Go Back Button -->
+            <button onclick="history.back()" 
+                    class="w-full bg-gray-200 text-gray-800 px-6 py-3 rounded-lg hover:bg-gray-300 focus:outline-none focus:ring-2 focus:ring-gray-500 focus:ring-offset-2">
+                <i class="fas fa-arrow-left mr-2"></i>Go Back
+            </button>
+            
+            <!-- Offline Features Info -->
+            <div class="mt-8 p-4 bg-blue-50 rounded-lg">
+                <h3 class="text-sm font-semibold text-blue-900 mb-2">Available Offline:</h3>
+                <ul class="text-sm text-blue-800 text-left space-y-1">
+                    <li><i class="fas fa-check text-green-600 mr-2"></i>View cached pages</li>
+                    <li><i class="fas fa-check text-green-600 mr-2"></i>Access stored data</li>
+                    <li><i class="fas fa-times text-red-600 mr-2"></i>New data sync (requires internet)</li>
+                </ul>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+// Auto-retry when connection is restored
+window.addEventListener('online', function() {
+    console.log('Connection restored');
+    // Show a subtle notification
+    const notification = document.createElement('div');
+    notification.className = 'fixed top-4 right-4 bg-green-500 text-white px-4 py-2 rounded-lg shadow-lg z-50';
+    notification.innerHTML = '<i class="fas fa-wifi mr-2"></i>Connection restored!';
+    document.body.appendChild(notification);
+    
+    // Remove notification after 3 seconds
+    setTimeout(() => {
+        notification.remove();
+    }, 3000);
+});
+
+// Show connection status
+window.addEventListener('offline', function() {
+    console.log('Connection lost');
+});
+</script>
+{% endblock %}
