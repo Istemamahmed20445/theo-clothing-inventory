@@ -3,6 +3,7 @@
   "short_name": "THEO Inventory",
   "description": "Professional inventory management system for THEO CLOTHING",
   "start_url": "/",
+  "id": "theo-inventory-app",
   "display": "standalone",
   "background_color": "#ffffff",
   "theme_color": "#1e40af",

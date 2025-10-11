@@ -5,6 +5,19 @@ console.log('PWA JavaScript loaded');
 let deferredPrompt;
 const installBanner = document.getElementById('pwa-install-banner');
 
+// Check if PWA is installable
+function checkPWAInstallability() {
+  // PWA requires HTTPS or localhost
+  const isSecure = location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1';
+  
+  if (!isSecure) {
+    console.log('PWA requires HTTPS or localhost');
+    return false;
+  }
+  
+  return true;
+}
+
 // Listen for the beforeinstallprompt event
 window.addEventListener('beforeinstallprompt', (e) => {
   console.log('PWA install prompt available');
@@ -18,8 +31,9 @@ window.addEventListener('beforeinstallprompt', (e) => {
 
 // Show install banner
 function showInstallBanner() {
-  if (installBanner) {
+  if (installBanner && checkPWAInstallability()) {
     installBanner.classList.add('show');
+    console.log('PWA install banner shown');
   }
 }
 
@@ -116,6 +130,24 @@ function setupMobileTables() {
 // Initialize PWA features
 document.addEventListener('DOMContentLoaded', function() {
   console.log('PWA initializing...');
+  
+  // Check PWA status
+  console.log('PWA Status Check:');
+  console.log('- HTTPS:', location.protocol === 'https:');
+  console.log('- Localhost:', location.hostname === 'localhost' || location.hostname === '127.0.0.1');
+  console.log('- Service Worker:', 'serviceWorker' in navigator);
+  console.log('- Installable:', checkPWAInstallability());
+  
+  // Show manual install button if PWA is installable but no prompt
+  if (checkPWAInstallability() && !PWAUtils.isInstalled()) {
+    setTimeout(() => {
+      const manualBtn = document.getElementById('manual-install-btn');
+      if (manualBtn) {
+        manualBtn.style.display = 'block';
+        console.log('Manual install button shown');
+      }
+    }, 3000);
+  }
   
   // Setup mobile features
   setupMobileForms();
