@@ -23,9 +23,15 @@
     
     <!-- Apple Touch Icons -->
     <link rel="apple-touch-icon" href="/static/icons/icon-192x192.png">
+    <link rel="apple-touch-icon" sizes="57x57" href="/static/icons/icon-72x72.png">
+    <link rel="apple-touch-icon" sizes="60x60" href="/static/icons/icon-72x72.png">
+    <link rel="apple-touch-icon" sizes="72x72" href="/static/icons/icon-72x72.png">
+    <link rel="apple-touch-icon" sizes="76x76" href="/static/icons/icon-96x96.png">
+    <link rel="apple-touch-icon" sizes="114x114" href="/static/icons/icon-128x128.png">
+    <link rel="apple-touch-icon" sizes="120x120" href="/static/icons/icon-128x128.png">
+    <link rel="apple-touch-icon" sizes="144x144" href="/static/icons/icon-144x144.png">
     <link rel="apple-touch-icon" sizes="152x152" href="/static/icons/icon-152x152.png">
     <link rel="apple-touch-icon" sizes="180x180" href="/static/icons/icon-192x192.png">
-    <link rel="apple-touch-icon" sizes="167x167" href="/static/icons/icon-192x192.png">
     
     <!-- Favicon -->
     <link rel="icon" type="image/png" sizes="32x32" href="/static/icons/icon-32x32.png">
@@ -38,6 +44,14 @@
     
     <!-- PWA Mobile CSS -->
     <link rel="stylesheet" href="/static/css/pwa-mobile.css">
+    
+    <!-- iOS Splash Screens -->
+    <link rel="apple-touch-startup-image" href="/static/icons/icon-512x512.png" media="(device-width: 320px) and (device-height: 568px) and (-webkit-device-pixel-ratio: 2)">
+    <link rel="apple-touch-startup-image" href="/static/icons/icon-512x512.png" media="(device-width: 375px) and (device-height: 667px) and (-webkit-device-pixel-ratio: 2)">
+    <link rel="apple-touch-startup-image" href="/static/icons/icon-512x512.png" media="(device-width: 414px) and (device-height: 736px) and (-webkit-device-pixel-ratio: 3)">
+    <link rel="apple-touch-startup-image" href="/static/icons/icon-512x512.png" media="(device-width: 375px) and (device-height: 812px) and (-webkit-device-pixel-ratio: 3)">
+    <link rel="apple-touch-startup-image" href="/static/icons/icon-512x512.png" media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 2)">
+    <link rel="apple-touch-startup-image" href="/static/icons/icon-512x512.png" media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 3)">
     <script>
         tailwind.config = {
             theme: {
@@ -213,6 +227,19 @@
         <button onclick="installPWA()" class="text-sm font-semibold">
             <i class="fas fa-download mr-2"></i>Install App
         </button>
+    </div>
+
+    <!-- iOS Install Instructions -->
+    <div id="ios-install-instructions" class="fixed bottom-4 left-4 right-4 bg-blue-600 text-white p-4 rounded-lg shadow-lg z-50" style="display: none;">
+        <div class="flex items-center justify-between">
+            <div>
+                <p class="font-semibold">Install on iPhone/iPad</p>
+                <p class="text-sm opacity-90">Tap the Share button → "Add to Home Screen"</p>
+            </div>
+            <button onclick="hideIOSInstructions()" class="text-white opacity-75 hover:opacity-100">
+                <i class="fas fa-times"></i>
+            </button>
+        </div>
     </div>
 
     <!-- Scripts -->

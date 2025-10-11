@@ -18,6 +18,33 @@ function checkPWAInstallability() {
   return true;
 }
 
+// Detect iOS devices
+function isIOS() {
+  return /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.MSStream;
+}
+
+// Detect Safari
+function isSafari() {
+  return /^((?!chrome|android).)*safari/i.test(navigator.userAgent);
+}
+
+// Show iOS install instructions
+function showIOSInstructions() {
+  const iosInstructions = document.getElementById('ios-install-instructions');
+  if (iosInstructions && isIOS()) {
+    iosInstructions.style.display = 'block';
+    console.log('iOS install instructions shown');
+  }
+}
+
+// Hide iOS install instructions
+function hideIOSInstructions() {
+  const iosInstructions = document.getElementById('ios-install-instructions');
+  if (iosInstructions) {
+    iosInstructions.style.display = 'none';
+  }
+}
+
 // Listen for the beforeinstallprompt event
 window.addEventListener('beforeinstallprompt', (e) => {
   console.log('PWA install prompt available');
@@ -137,14 +164,23 @@ document.addEventListener('DOMContentLoaded', function() {
   console.log('- Localhost:', location.hostname === 'localhost' || location.hostname === '127.0.0.1');
   console.log('- Service Worker:', 'serviceWorker' in navigator);
   console.log('- Installable:', checkPWAInstallability());
+  console.log('- iOS Device:', isIOS());
+  console.log('- Safari Browser:', isSafari());
+  console.log('- Already Installed:', PWAUtils.isInstalled());
   
-  // Show manual install button if PWA is installable but no prompt
+  // Show appropriate install options
   if (checkPWAInstallability() && !PWAUtils.isInstalled()) {
     setTimeout(() => {
-      const manualBtn = document.getElementById('manual-install-btn');
-      if (manualBtn) {
-        manualBtn.style.display = 'block';
-        console.log('Manual install button shown');
+      if (isIOS()) {
+        // Show iOS-specific instructions
+        showIOSInstructions();
+      } else {
+        // Show manual install button for other browsers
+        const manualBtn = document.getElementById('manual-install-btn');
+        if (manualBtn) {
+          manualBtn.style.display = 'block';
+          console.log('Manual install button shown');
+        }
       }
     }, 3000);
   }
