@@ -128,24 +128,75 @@
     <div class="bg-white rounded-lg shadow p-6">
         <h2 class="text-lg font-semibold text-gray-900 mb-4">Add Products to Cart</h2>
         
-        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-            <div>
-                <label for="productSelect" class="block text-sm font-medium text-gray-700 mb-2">Product *</label>
-                <select id="productSelect" name="product_id" required 
-                        class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary"
-                        onchange="updateProductDetails()">
-                    <option value="">Select Product</option>
-                    {% for product in products %}
-                    <option value="{{ product.id }}" 
-                            data-name="{{ product.to_dict().name }}"
-                            data-category="{{ product.to_dict().category }}"
-                            data-selling-price="{{ product.to_dict().selling_price }}"
-                            data-quantity="{{ product.to_dict().quantity }}">
-                        {{ product.to_dict().name }} - ৳{{ "%.2f"|format(product.to_dict().selling_price) }}
-                    </option>
-                    {% endfor %}
-                </select>
+        <!-- Product Selection Methods -->
+        <div class="mb-6">
+            <div class="flex space-x-4 mb-4">
+                <button id="gridViewBtn" onclick="showProductGrid()" class="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                    <i class="fas fa-th-large mr-2"></i>Grid View
+                </button>
+                <button id="dropdownViewBtn" onclick="showProductDropdown()" class="px-4 py-2 bg-gray-600 text-white rounded-lg hover:bg-gray-700 focus:outline-none focus:ring-2 focus:ring-gray-500">
+                    <i class="fas fa-list mr-2"></i>Dropdown View
+                </button>
             </div>
+            
+            <!-- Product Grid View -->
+            <div id="productGridView" class="hidden">
+                <div class="mb-4">
+                    <label for="gridCategorySelect" class="block text-sm font-medium text-gray-700 mb-2">Select Category to View Products</label>
+                    <select id="gridCategorySelect" name="category" 
+                            class="w-full md:w-1/3 px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary"
+                            onchange="loadProductsByCategory()">
+                        <option value="">All Categories</option>
+                        {% for category in categories %}
+                        <option value="{{ category.id }}">{{ category.to_dict().name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                
+                <!-- Product Search -->
+                <div class="mb-4">
+                    <div class="relative">
+                        <input type="text" id="productSearch" placeholder="Search products..." 
+                               class="w-full md:w-1/3 pl-10 pr-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary"
+                               onkeyup="searchProducts()">
+                        <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                            <i class="fas fa-search text-gray-400"></i>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- Product Grid -->
+                <div id="productGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+                    <!-- Products will be loaded here -->
+                </div>
+                
+                <!-- No Products Message -->
+                <div id="noProductsMessage" class="hidden text-center py-8">
+                    <i class="fas fa-box-open text-gray-400 text-4xl mb-4"></i>
+                    <p class="text-gray-500">No products found. Select a category to view products.</p>
+                </div>
+            </div>
+            
+            <!-- Traditional Dropdown View -->
+            <div id="productDropdownView">
+                <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+                    <div>
+                        <label for="productSelect" class="block text-sm font-medium text-gray-700 mb-2">Product *</label>
+                        <select id="productSelect" name="product_id" required 
+                                class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary"
+                                onchange="updateProductDetails()">
+                            <option value="">Select Product</option>
+                            {% for product in products %}
+                            <option value="{{ product.id }}" 
+                                    data-name="{{ product.to_dict().name }}"
+                                    data-category="{{ product.to_dict().category }}"
+                                    data-selling-price="{{ product.to_dict().selling_price }}"
+                                    data-quantity="{{ product.to_dict().quantity }}">
+                                {{ product.to_dict().name }} - ৳{{ "%.2f"|format(product.to_dict().selling_price) }}
+                            </option>
+                            {% endfor %}
+                        </select>
+                    </div>
             
             <div>
                 <label for="categorySelect" class="block text-sm font-medium text-gray-700 mb-2">Category</label>
@@ -241,6 +292,54 @@
 {% endblock %}
 
 {% block scripts %}
+<style>
+/* Product Grid Styles */
+.product-card {
+    transition: all 0.2s ease;
+    border: 2px solid transparent;
+}
+
+.product-card:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+}
+
+.product-card.selected {
+    border-color: #3b82f6;
+    background-color: #eff6ff;
+}
+
+.line-clamp-2 {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+
+/* Responsive grid adjustments */
+@media (max-width: 640px) {
+    #productGrid {
+        grid-template-columns: 1fr 1fr;
+    }
+}
+
+@media (max-width: 480px) {
+    #productGrid {
+        grid-template-columns: 1fr;
+    }
+}
+
+/* Button state styles */
+.view-btn-active {
+    background-color: #2563eb !important;
+    color: white !important;
+}
+
+.view-btn-inactive {
+    background-color: #6b7280 !important;
+    color: white !important;
+}
+</style>
 <script>
 let customerHistoryTimeout;
 let cart = [];
@@ -577,6 +676,188 @@ function showNotification(message, type = 'info') {
     }, 3000);
 }
 
+// Product Grid Functions
+let allProducts = [];
+let filteredProducts = [];
+
+// Initialize products data
+function initializeProducts() {
+    allProducts = [];
+    const productSelect = document.getElementById('productSelect');
+    
+    for (let i = 1; i < productSelect.options.length; i++) {
+        const option = productSelect.options[i];
+        allProducts.push({
+            id: option.value,
+            name: option.getAttribute('data-name'),
+            category: option.getAttribute('data-category'),
+            selling_price: parseFloat(option.getAttribute('data-selling-price')),
+            quantity: parseInt(option.getAttribute('data-quantity')),
+            category_name: getCategoryNameById(option.getAttribute('data-category'))
+        });
+    }
+    
+    filteredProducts = [...allProducts];
+}
+
+// Get category name by ID
+function getCategoryNameById(categoryId) {
+    const categorySelect = document.getElementById('categorySelect');
+    for (let option of categorySelect.options) {
+        if (option.value === categoryId) {
+            return option.textContent;
+        }
+    }
+    return 'Unknown';
+}
+
+// Show product grid view
+function showProductGrid() {
+    document.getElementById('productGridView').classList.remove('hidden');
+    document.getElementById('productDropdownView').classList.add('hidden');
+    
+    // Update button states
+    document.getElementById('gridViewBtn').className = 'px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500';
+    document.getElementById('dropdownViewBtn').className = 'px-4 py-2 bg-gray-600 text-white rounded-lg hover:bg-gray-700 focus:outline-none focus:ring-2 focus:ring-gray-500';
+    
+    // Initialize products if not done
+    if (allProducts.length === 0) {
+        initializeProducts();
+    }
+    
+    // Load all products initially
+    loadProductsByCategory();
+}
+
+// Show dropdown view
+function showProductDropdown() {
+    document.getElementById('productGridView').classList.add('hidden');
+    document.getElementById('productDropdownView').classList.remove('hidden');
+    
+    // Update button states
+    document.getElementById('gridViewBtn').className = 'px-4 py-2 bg-gray-600 text-white rounded-lg hover:bg-gray-700 focus:outline-none focus:ring-2 focus:ring-gray-500';
+    document.getElementById('dropdownViewBtn').className = 'px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500';
+}
+
+// Load products by category
+function loadProductsByCategory() {
+    const selectedCategory = document.getElementById('gridCategorySelect').value;
+    
+    if (selectedCategory) {
+        filteredProducts = allProducts.filter(product => product.category === selectedCategory);
+    } else {
+        filteredProducts = [...allProducts];
+    }
+    
+    // Apply search filter if there's a search term
+    const searchTerm = document.getElementById('productSearch').value.toLowerCase();
+    if (searchTerm) {
+        filteredProducts = filteredProducts.filter(product => 
+            product.name.toLowerCase().includes(searchTerm)
+        );
+    }
+    
+    renderProductGrid();
+}
+
+// Search products
+function searchProducts() {
+    const searchTerm = document.getElementById('productSearch').value.toLowerCase();
+    const selectedCategory = document.getElementById('gridCategorySelect').value;
+    
+    // Start with all products or category-filtered products
+    if (selectedCategory) {
+        filteredProducts = allProducts.filter(product => product.category === selectedCategory);
+    } else {
+        filteredProducts = [...allProducts];
+    }
+    
+    // Apply search filter
+    if (searchTerm) {
+        filteredProducts = filteredProducts.filter(product => 
+            product.name.toLowerCase().includes(searchTerm)
+        );
+    }
+    
+    renderProductGrid();
+}
+
+// Render product grid
+function renderProductGrid() {
+    const productGrid = document.getElementById('productGrid');
+    const noProductsMessage = document.getElementById('noProductsMessage');
+    
+    if (filteredProducts.length === 0) {
+        productGrid.innerHTML = '';
+        noProductsMessage.classList.remove('hidden');
+        return;
+    }
+    
+    noProductsMessage.classList.add('hidden');
+    
+    let gridHtml = '';
+    filteredProducts.forEach(product => {
+        gridHtml += `
+            <div class="product-card bg-white border border-gray-200 rounded-lg p-4 hover:shadow-lg transition-shadow cursor-pointer"
+                 onclick="selectProductFromGrid('${product.id}')"
+                 data-product-id="${product.id}"
+                 data-product-name="${product.name}"
+                 data-product-category="${product.category}"
+                 data-product-price="${product.selling_price}"
+                 data-product-quantity="${product.quantity}">
+                <div class="text-center">
+                    <div class="mb-3">
+                        <div class="w-16 h-16 bg-gray-200 rounded-lg mx-auto flex items-center justify-center">
+                            <i class="fas fa-tshirt text-gray-400 text-2xl"></i>
+                        </div>
+                    </div>
+                    <h3 class="font-medium text-gray-900 text-sm mb-1 line-clamp-2">${product.name}</h3>
+                    <p class="text-xs text-gray-500 mb-2">${product.category_name}</p>
+                    <p class="text-lg font-bold text-green-600">৳${product.selling_price.toFixed(2)}</p>
+                    <p class="text-xs text-gray-400">Stock: ${product.quantity}</p>
+                </div>
+            </div>
+        `;
+    });
+    
+    productGrid.innerHTML = gridHtml;
+}
+
+// Select product from grid
+function selectProductFromGrid(productId) {
+    const product = allProducts.find(p => p.id === productId);
+    if (!product) return;
+    
+    // Update the traditional dropdown
+    const productSelect = document.getElementById('productSelect');
+    productSelect.value = productId;
+    
+    // Update category dropdown
+    const categorySelect = document.getElementById('categorySelect');
+    categorySelect.value = product.category;
+    
+    // Update form fields
+    document.getElementById('unitPrice').value = product.selling_price;
+    document.getElementById('quantity').max = product.quantity;
+    document.getElementById('quantity').value = 1;
+    
+    // Calculate total
+    calculateItemTotal();
+    
+    // Show success feedback
+    showNotification(`${product.name} selected!`, 'success');
+    
+    // Add visual feedback to selected card
+    document.querySelectorAll('.product-card').forEach(card => {
+        card.classList.remove('ring-2', 'ring-blue-500', 'bg-blue-50');
+    });
+    
+    const selectedCard = document.querySelector(`[data-product-id="${productId}"]`);
+    if (selectedCard) {
+        selectedCard.classList.add('ring-2', 'ring-blue-500', 'bg-blue-50');
+    }
+}
+
 // Helper functions to get names from IDs
 function getCategoryName(categoryId) {
     const categorySelect = document.getElementById('categorySelect');
@@ -868,6 +1149,11 @@ document.getElementById('unitPrice').addEventListener('input', calculateItemTota
 // Initialize advance payment calculation on page load
 document.addEventListener('DOMContentLoaded', function() {
     updateAdvancePayment();
+    
+    // Initialize product grid view by default
+    setTimeout(() => {
+        showProductGrid();
+    }, 500);
 });
 </script>
 {% endblock %}
