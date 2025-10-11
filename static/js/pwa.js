@@ -227,6 +227,9 @@ document.addEventListener('DOMContentLoaded', function() {
   }
   
   console.log('PWA initialized successfully');
+  
+  // Check offline status
+  checkOfflineStatus();
 });
 
 // Handle online/offline status
@@ -237,6 +240,9 @@ window.addEventListener('online', () => {
   if (offlineIndicator) {
     offlineIndicator.style.display = 'none';
   }
+  
+  // Show online notification
+  showNotification('Connection restored!', 'success');
 });
 
 window.addEventListener('offline', () => {
@@ -246,7 +252,36 @@ window.addEventListener('offline', () => {
   if (offlineIndicator) {
     offlineIndicator.style.display = 'block';
   }
+  
+  // Show offline notification
+  showNotification('You are offline. Some features may not work.', 'warning');
 });
+
+// Show notification function
+function showNotification(message, type = 'info') {
+  const notification = document.createElement('div');
+  notification.className = `fixed top-4 right-4 px-4 py-2 rounded-lg shadow-lg z-50 text-white ${
+    type === 'success' ? 'bg-green-500' : 
+    type === 'warning' ? 'bg-yellow-500' : 
+    type === 'error' ? 'bg-red-500' : 'bg-blue-500'
+  }`;
+  notification.textContent = message;
+  
+  document.body.appendChild(notification);
+  
+  // Remove notification after 3 seconds
+  setTimeout(() => {
+    notification.remove();
+  }, 3000);
+}
+
+// Check offline status on page load
+function checkOfflineStatus() {
+  if (!navigator.onLine) {
+    console.log('App started offline');
+    showNotification('You are offline. Cached content is available.', 'info');
+  }
+}
 
 // PWA specific utilities
 const PWAUtils = {
