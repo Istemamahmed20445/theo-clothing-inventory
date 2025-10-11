@@ -340,38 +340,20 @@ document.addEventListener('DOMContentLoaded', function() {
         // Show loading state
         const button = event.target;
         const originalText = button.innerHTML;
-        button.innerHTML = '<i class="fas fa-spinner fa-spin mr-2"></i>Updating...';
+        button.innerHTML = '<i class="fas fa-spinner fa-spin mr-2"></i>Loading...';
         button.disabled = true;
         
-        // Fetch report data for selected date
-        fetch(`/api/report_data?date=${selectedDate}`)
-            .then(response => response.json())
-            .then(data => {
-                if (data.success) {
-                    // Update summary cards
-                    document.getElementById('reportTotalOrders').textContent = data.total_orders;
-                    document.getElementById('reportTotalRevenue').textContent = `৳${data.total_revenue.toFixed(0)}`;
-                    document.getElementById('reportDate').textContent = selectedDate;
-                    
-                    // Update top products
-                    updateTopProducts(data.top_products, selectedDate);
-                    
-                    // Update date labels
-                    const dateLabel = selectedDate === today.toISOString().split('T')[0] ? 'Today' : selectedDate;
-                    document.getElementById('topProductsDateLabel').textContent = dateLabel;
-                } else {
-                    alert('Error loading report data: ' + data.error);
-                }
-            })
-            .catch(error => {
-                console.error('Error:', error);
-                alert('An error occurred while loading report data');
-            })
-            .finally(() => {
-                // Reset button state
-                button.innerHTML = originalText;
-                button.disabled = false;
-            });
+        // Remove any existing error messages
+        const existingError = document.getElementById('report-error-message');
+        if (existingError) {
+            existingError.remove();
+        }
+        
+        // Show loading indicator in report area
+        showLoadingState();
+        
+        // Fetch report data for selected date with retry logic
+        fetchReportData(selectedDate, button, originalText, 0);
     });
     
     // Sales period type change handler
@@ -527,6 +509,123 @@ function updateTopProducts(topProducts, selectedDate) {
         container.innerHTML = html;
     } else {
         container.innerHTML = '<p class="text-gray-500 text-center py-4">No sales data available for this date</p>';
+    }
+}
+
+// Improved report data fetching with retry logic
+function fetchReportData(selectedDate, button, originalText, retryCount = 0) {
+    const maxRetries = 2;
+    const retryDelay = 1000; // 1 second delay between retries
+    
+    console.log(`Fetching report data for ${selectedDate}, attempt ${retryCount + 1}`);
+    
+    fetch(`/api/report_data?date=${selectedDate}`)
+        .then(response => {
+            if (!response.ok) {
+                throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+            }
+            return response.json();
+        })
+        .then(data => {
+            console.log('Report data received:', data);
+            
+            if (data.success) {
+                // Update summary cards
+                document.getElementById('reportTotalOrders').textContent = data.total_orders || 0;
+                document.getElementById('reportTotalRevenue').textContent = `৳${(data.total_revenue || 0).toFixed(0)}`;
+                document.getElementById('reportDate').textContent = selectedDate;
+                
+                // Update top products
+                updateTopProducts(data.top_products || [], selectedDate);
+                
+                // Update date labels
+                const today = new Date();
+                const dateLabel = selectedDate === today.toISOString().split('T')[0] ? 'Today' : selectedDate;
+                document.getElementById('topProductsDateLabel').textContent = dateLabel;
+                
+                console.log('Report data updated successfully');
+                resetButton(button, originalText);
+            } else {
+                throw new Error(data.error || 'Unknown server error');
+            }
+        })
+        .catch(error => {
+            console.error(`Attempt ${retryCount + 1} failed:`, error);
+            
+            if (retryCount < maxRetries) {
+                // Retry with exponential backoff
+                setTimeout(() => {
+                    console.log(`Retrying in ${retryDelay}ms...`);
+                    fetchReportData(selectedDate, button, originalText, retryCount + 1);
+                }, retryDelay * (retryCount + 1));
+            } else {
+                // All retries failed, show error
+                console.error('All retry attempts failed');
+                showReportError(`Failed to load report data after ${maxRetries + 1} attempts. Please try again.`);
+                resetButton(button, originalText);
+            }
+        });
+}
+
+// Show error message without alert
+function showReportError(message) {
+    // Remove any existing error messages
+    const existingError = document.getElementById('report-error-message');
+    if (existingError) {
+        existingError.remove();
+    }
+    
+    // Create error message element
+    const errorElement = document.createElement('div');
+    errorElement.id = 'report-error-message';
+    errorElement.className = 'bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded mb-4';
+    errorElement.innerHTML = `
+        <div class="flex items-center">
+            <i class="fas fa-exclamation-triangle mr-2"></i>
+            <span>${message}</span>
+            <button onclick="this.parentElement.parentElement.remove()" class="ml-auto text-red-500 hover:text-red-700">
+                <i class="fas fa-times"></i>
+            </button>
+        </div>
+    `;
+    
+    // Insert before the report content
+    const reportContent = document.querySelector('.space-y-6');
+    if (reportContent) {
+        reportContent.insertBefore(errorElement, reportContent.firstChild);
+    }
+    
+    // Auto-hide after 5 seconds
+    setTimeout(() => {
+        if (errorElement && errorElement.parentElement) {
+            errorElement.remove();
+        }
+    }, 5000);
+}
+
+// Reset button state
+function resetButton(button, originalText) {
+    button.innerHTML = originalText;
+    button.disabled = false;
+}
+
+// Show loading state in report area
+function showLoadingState() {
+    const reportCards = document.querySelectorAll('#reportTotalOrders, #reportTotalRevenue, #reportDate');
+    reportCards.forEach(card => {
+        if (card.id === 'reportTotalOrders') {
+            card.textContent = '...';
+        } else if (card.id === 'reportTotalRevenue') {
+            card.textContent = '৳...';
+        } else if (card.id === 'reportDate') {
+            card.textContent = 'Loading...';
+        }
+    });
+    
+    // Show loading in top products area
+    const topProductsContainer = document.getElementById('topProductsContainer');
+    if (topProductsContainer) {
+        topProductsContainer.innerHTML = '<div class="flex justify-center items-center py-8"><i class="fas fa-spinner fa-spin text-2xl text-gray-400"></i><span class="ml-2 text-gray-500">Loading...</span></div>';
     }
 }
 </script>
