@@ -20,13 +20,20 @@
             <div class="flex flex-col lg:flex-row lg:items-end lg:space-x-4 space-y-4 lg:space-y-0">
                 <!-- Date Filter -->
             <div>
-                    <label for="date" class="block text-sm font-medium text-gray-700 mb-2">Select Date</label>
+                    <label for="date" class="block text-sm font-medium text-gray-700 mb-2">
+                        Select Date 
+                        <span class="text-xs text-blue-600">(Auto: <span id="currentDateDisplay">{{ selected_date }}</span>)</span>
+                    </label>
                     <div class="flex">
                         <input type="date" id="date" name="date" value="{{ selected_date }}" 
                                class="px-3 py-2 border border-gray-300 rounded-l-lg focus:outline-none focus:ring-2 focus:ring-primary">
                         <button type="submit" 
                                 class="px-4 py-2 bg-primary text-white rounded-r-lg hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-primary transition-colors duration-200">
                             <i class="fas fa-filter mr-2"></i>Filter
+                        </button>
+                        <button type="button" onclick="setToToday()" 
+                                class="ml-2 px-3 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 focus:outline-none focus:ring-2 focus:ring-green-500 transition-colors duration-200">
+                            <i class="fas fa-calendar-day mr-1"></i>Today
                         </button>
                     </div>
                 </div>
@@ -210,6 +217,10 @@
                                         <p class="text-sm text-gray-900">{{ order.customer_address }}</p>
                                     </div>
                                     {% endif %}
+                                    <div>
+                                        <label class="text-sm font-medium text-gray-700">Order Created By:</label>
+                                        <p class="text-sm text-blue-600 font-medium">{{ order.created_by_name or 'Unknown User' }}</p>
+                                    </div>
                                 </div>
                                 
                                 <!-- Full Note Display -->
@@ -1010,8 +1021,79 @@ function downloadReceiptPDF(orderId) {
 }
 
 
+// Real-time date and time updates
+function updateCurrentDateTime() {
+    const now = new Date();
+    const currentDate = now.toISOString().split('T')[0];
+    const currentTime = now.toLocaleTimeString('en-US', { 
+        hour12: true, 
+        hour: '2-digit', 
+        minute: '2-digit',
+        second: '2-digit'
+    });
+    
+    // Update the date display
+    const dateDisplay = document.getElementById('currentDateDisplay');
+    if (dateDisplay) {
+        dateDisplay.textContent = currentDate;
+    }
+    
+    // Check if we need to auto-redirect to today's date
+    const currentDateInput = document.getElementById('date');
+    if (currentDateInput && currentDateInput.value !== currentDate) {
+        // Check if it's a new day (different from what's currently shown)
+        const urlParams = new URLSearchParams(window.location.search);
+        const urlDate = urlParams.get('date');
+        
+        if (!urlDate || urlDate !== currentDate) {
+            // It's a new day, show notification and update
+            showNewDayNotification(currentDate);
+            // Optionally auto-redirect (uncomment if desired)
+            // window.location.href = `{{ url_for('sales_orders') }}?date=${currentDate}`;
+        }
+    }
+}
+
+function showNewDayNotification(newDate) {
+    // Create notification element
+    const notification = document.createElement('div');
+    notification.className = 'fixed top-4 right-4 p-4 bg-blue-500 text-white rounded-lg shadow-lg z-50 transition-all duration-300';
+    notification.innerHTML = `
+        <div class="flex items-center">
+            <i class="fas fa-calendar-day mr-2"></i>
+            <span>New day detected: ${newDate}</span>
+            <button onclick="this.parentElement.parentElement.remove()" class="ml-3 text-white hover:text-gray-200">
+                <i class="fas fa-times"></i>
+            </button>
+        </div>
+    `;
+    
+    document.body.appendChild(notification);
+    
+    // Auto-remove after 5 seconds
+    setTimeout(() => {
+        if (notification.parentElement) {
+            notification.remove();
+        }
+    }, 5000);
+}
+
+function setToToday() {
+    const today = new Date().toISOString().split('T')[0];
+    document.getElementById('date').value = today;
+    
+    // Submit the form to reload with today's date
+    const form = document.querySelector('form');
+    form.submit();
+}
+
 // Initialize on page load
 document.addEventListener('DOMContentLoaded', function() {
+    // Start real-time updates
+    updateCurrentDateTime();
+    
+    // Update every minute
+    setInterval(updateCurrentDateTime, 60000);
     
     // Auto-expand first order for better UX
     const firstOrder = document.querySelector('.order-accordion');

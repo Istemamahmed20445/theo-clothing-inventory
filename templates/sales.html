@@ -6,7 +6,14 @@
 <div class="space-y-6">
     <!-- Header -->
     <div class="flex justify-between items-center">
-        <h1 class="text-2xl font-bold text-gray-900">Create Sale</h1>
+        <div>
+            <h1 class="text-2xl font-bold text-gray-900">Create Sale</h1>
+            <p class="text-sm text-gray-600 mt-1">
+                <i class="fas fa-clock mr-1"></i>
+                Current Time: <span id="currentTimeDisplay" class="font-mono text-blue-600"></span>
+                | Date: <span id="currentDateDisplay" class="font-mono text-blue-600"></span>
+            </p>
+        </div>
         <div class="flex space-x-3">
             <button onclick="clearCart()" class="bg-gray-600 text-white px-4 py-2 rounded-lg hover:bg-gray-700">
                 <i class="fas fa-trash mr-2"></i>Clear Cart
@@ -1090,12 +1097,39 @@ document.getElementById('quantity').addEventListener('input', calculateItemTotal
 document.getElementById('unitPrice').addEventListener('input', calculateItemTotal);
 
 
+// Real-time clock and date updates
+function updateCurrentDateTime() {
+    const now = new Date();
+    const currentTime = now.toLocaleTimeString('en-US', { 
+        hour12: true, 
+        hour: '2-digit', 
+        minute: '2-digit',
+        second: '2-digit'
+    });
+    const currentDate = now.toISOString().split('T')[0];
+    
+    // Update time and date displays
+    const timeDisplay = document.getElementById('currentTimeDisplay');
+    const dateDisplay = document.getElementById('currentDateDisplay');
+    
+    if (timeDisplay) {
+        timeDisplay.textContent = currentTime;
+    }
+    if (dateDisplay) {
+        dateDisplay.textContent = currentDate;
+    }
+}
+
 // Initialize advance payment calculation on page load
 document.addEventListener('DOMContentLoaded', function() {
     updateAdvancePayment();
     
     // Initialize products data for search
     initializeProducts();
+    
+    // Start real-time clock
+    updateCurrentDateTime();
+    setInterval(updateCurrentDateTime, 1000); // Update every second
 });
 </script>
 {% endblock %}

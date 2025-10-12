@@ -1278,7 +1278,8 @@ def create_sale():
             'phone': customer_phone,
             'address': customer_address,
             'created_at': datetime.now(),
-            'created_by': session['user_id']
+            'created_by': session['user_id'],
+            'created_by_name': session.get('username', 'Unknown User')
         }
         customer_id = db.collection('customers').add(customer_data)[1].id
     
@@ -1298,6 +1299,7 @@ def create_sale():
         'total_price': float(data.get('total_price', 0)),
         'sale_date': datetime.now(),
         'created_by': session['user_id'],
+        'created_by_name': session.get('username', 'Unknown User'),
         'status': 'completed'
     }
     
@@ -1373,7 +1375,8 @@ def create_cart_sale():
                 'phone': customer_phone,
                 'address': customer_address,
                 'created_at': datetime.now(),
-                'created_by': session['user_id']
+                'created_by': session['user_id'],
+                'created_by_name': session.get('username', 'Unknown User')
             }
             customer_id = db.collection('customers').add(customer_data)[1].id
         
@@ -1405,6 +1408,7 @@ def create_cart_sale():
                 'total_price': float(item.get('item_total', 0)),
                 'sale_date': datetime.now(),
                 'created_by': session['user_id'],
+                'created_by_name': session.get('username', 'Unknown User'),
                 'status': 'completed',
                 'order_status': 'pending',  # pending, delivered, emergency, returned, deleted
                 'status_updated_at': datetime.now(),
@@ -3378,6 +3382,7 @@ def export_sales_analytics():
                     'Date Sold': sale_date.strftime('%Y-%m-%d'),
                     'Customer': sale_data.get('customer_name', ''),
                     'Order ID': sale_data.get('order_id', ''),
+                    'Created By': sale_data.get('created_by_name', 'Unknown User'),
                     'Status': sale_data.get('order_status', 'pending')
                 }
                 
@@ -4246,6 +4251,7 @@ def sales_orders():
                 'subtotal': sale_data.get('subtotal', 0),
                 'sale_date': sale_data.get('sale_date'),
                 'created_by': sale_data.get('created_by', ''),
+                'created_by_name': sale_data.get('created_by_name', 'Unknown User'),
                 'order_status': sale_data.get('order_status', 'pending'),
                 'status_updated_at': sale_data.get('status_updated_at'),
                 'status_updated_by': sale_data.get('status_updated_by', ''),
@@ -5065,6 +5071,7 @@ def export_sales_excel():
                         'Unit Price': sale_data.get('unit_price', 0),
                         'Total Price': sale_data.get('total_price', 0),
                         'Order Date': sale_date.strftime('%Y-%m-%d'),
+                        'Created By': sale_data.get('created_by_name', 'Unknown User'),
                         'Status': sale_data.get('status', 'pending'),
                         'Delivery Type': delivery_type,
                         'Advance Payment': sale_data.get('advance_payment', 0),

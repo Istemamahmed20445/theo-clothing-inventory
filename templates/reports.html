@@ -29,16 +29,23 @@
                     <p class="text-sm text-gray-600">Select a date to view reports and analytics</p>
                 </div>
                 <div class="flex items-center space-x-4">
-                    <div>
-                        <label for="report_date" class="block text-sm font-medium text-gray-700 mb-1">Select Date</label>
-                        <input type="date" id="report_date" name="report_date" 
-                               class="px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500" 
-                               value="{{ current_date }}">
-                    </div>
-                    <div class="flex items-end">
+                <div>
+                    <label for="report_date" class="block text-sm font-medium text-gray-700 mb-1">
+                        Select Date 
+                        <span class="text-xs text-blue-600">(Auto: <span id="reportsCurrentDate">{{ current_date }}</span>)</span>
+                    </label>
+                    <input type="date" id="report_date" name="report_date" 
+                           class="px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500" 
+                           value="{{ current_date }}">
+                </div>
+                    <div class="flex items-end space-x-2">
                         <button type="button" id="updateReportBtn" 
                                 class="inline-flex items-center px-4 py-2 bg-purple-600 text-white text-sm font-medium rounded-lg hover:bg-purple-700 focus:outline-none focus:ring-2 focus:ring-purple-500 transition-colors duration-200">
                             <i class="fas fa-sync-alt mr-2"></i>Update Report
+                        </button>
+                        <button type="button" onclick="setReportToToday()" 
+                                class="inline-flex items-center px-4 py-2 bg-green-600 text-white text-sm font-medium rounded-lg hover:bg-green-700 focus:outline-none focus:ring-2 focus:ring-green-500 transition-colors duration-200">
+                            <i class="fas fa-calendar-day mr-2"></i>Today
                         </button>
                     </div>
                 </div>
@@ -628,5 +635,65 @@ function showLoadingState() {
         topProductsContainer.innerHTML = '<div class="flex justify-center items-center py-8"><i class="fas fa-spinner fa-spin text-2xl text-gray-400"></i><span class="ml-2 text-gray-500">Loading...</span></div>';
     }
 }
+
+// Real-time date and time updates for reports
+function updateReportsCurrentDateTime() {
+    const now = new Date();
+    const currentDate = now.toISOString().split('T')[0];
+    
+    // Update the date display
+    const dateDisplay = document.getElementById('reportsCurrentDate');
+    if (dateDisplay) {
+        dateDisplay.textContent = currentDate;
+    }
+    
+    // Check if we need to show new day notification
+    const currentDateInput = document.getElementById('report_date');
+    if (currentDateInput && currentDateInput.value !== currentDate) {
+        showReportsNewDayNotification(currentDate);
+    }
+}
+
+function showReportsNewDayNotification(newDate) {
+    // Create notification element
+    const notification = document.createElement('div');
+    notification.className = 'fixed top-4 right-4 p-4 bg-green-500 text-white rounded-lg shadow-lg z-50 transition-all duration-300';
+    notification.innerHTML = `
+        <div class="flex items-center">
+            <i class="fas fa-chart-line mr-2"></i>
+            <span>New day: ${newDate} - Click "Today" to update reports</span>
+            <button onclick="this.parentElement.parentElement.remove()" class="ml-3 text-white hover:text-gray-200">
+                <i class="fas fa-times"></i>
+            </button>
+        </div>
+    `;
+    
+    document.body.appendChild(notification);
+    
+    // Auto-remove after 8 seconds
+    setTimeout(() => {
+        if (notification.parentElement) {
+            notification.remove();
+        }
+    }, 8000);
+}
+
+function setReportToToday() {
+    const today = new Date().toISOString().split('T')[0];
+    document.getElementById('report_date').value = today;
+    
+    // Trigger report update
+    const updateBtn = document.getElementById('updateReportBtn');
+    updateBtn.click();
+}
+
+// Initialize real-time updates on page load
+document.addEventListener('DOMContentLoaded', function() {
+    // Start real-time updates
+    updateReportsCurrentDateTime();
+    
+    // Update every minute
+    setInterval(updateReportsCurrentDateTime, 60000);
+});
 </script>
 {% endblock %}
