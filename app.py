@@ -3,7 +3,7 @@ import firebase_admin
 from firebase_admin import credentials, firestore, storage
 from google.cloud.firestore_v1 import FieldFilter
 import os
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 try:
     import pandas as pd
     import matplotlib.pyplot as plt
@@ -36,6 +36,13 @@ from threading import Lock
 
 app = Flask(__name__)
 app.secret_key = 'theo_clothing_secret_key_2024'
+
+# Timezone configuration for Bangladesh (UTC+6)
+BD_TIMEZONE = timezone(timedelta(hours=6))
+
+def get_bd_time():
+    """Get current time in Bangladesh timezone"""
+    return datetime.now(BD_TIMEZONE)
 
 # Performance optimization: Simple in-memory cache
 class SimpleCache:
@@ -1297,7 +1304,7 @@ def create_sale():
         'quantity': int(data.get('quantity', 1)),
         'unit_price': float(data.get('unit_price', 0)),
         'total_price': float(data.get('total_price', 0)),
-        'sale_date': datetime.now(),
+        'sale_date': get_bd_time(),
         'created_by': session['user_id'],
         'created_by_name': session.get('username', 'Unknown User'),
         'status': 'completed'
@@ -1381,7 +1388,7 @@ def create_cart_sale():
             customer_id = db.collection('customers').add(customer_data)[1].id
         
         # Generate order ID
-        order_id = f"ORDER{datetime.now().strftime('%Y%m%d%H%M%S')}"
+        order_id = f"ORDER{get_bd_time().strftime('%Y%m%d%H%M%S')}"
         
         # Create sales for each item in the cart
         sale_ids = []
@@ -1406,12 +1413,12 @@ def create_cart_sale():
                 'quantity': int(item.get('quantity', 1)),
                 'unit_price': float(item.get('unit_price', 0)),
                 'total_price': float(item.get('item_total', 0)),
-                'sale_date': datetime.now(),
+                'sale_date': get_bd_time(),
                 'created_by': session['user_id'],
                 'created_by_name': session.get('username', 'Unknown User'),
                 'status': 'completed',
                 'order_status': 'pending',  # pending, delivered, emergency, returned, deleted
-                'status_updated_at': datetime.now(),
+                'status_updated_at': get_bd_time(),
                 'status_updated_by': session['user_id']
             }
             

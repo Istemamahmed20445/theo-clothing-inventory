@@ -119,7 +119,7 @@
                                                     <i class="fas fa-phone mr-1"></i>{{ order.customer_phone }}
                                                 </span>
                                                 <span class="text-sm text-gray-500">
-                                                    <i class="fas fa-clock mr-1"></i>{{ order.sale_date.strftime('%H:%M') if order.sale_date else 'N/A' }}
+                                                    <i class="fas fa-clock mr-1"></i><span class="sale-time" data-utc-time="{{ order.sale_date.isoformat() if order.sale_date else '' }}">{{ order.sale_date.strftime('%H:%M') if order.sale_date else 'N/A' }}</span>
                                                 </span>
                                             </div>
                                         </div>
@@ -1087,10 +1087,36 @@ function setToToday() {
     form.submit();
 }
 
+// Convert UTC time to local time
+function convertUTCToLocal() {
+    const saleTimeElements = document.querySelectorAll('.sale-time');
+    
+    saleTimeElements.forEach(element => {
+        const utcTimeString = element.getAttribute('data-utc-time');
+        if (utcTimeString) {
+            try {
+                // Parse UTC time and convert to local time
+                const utcDate = new Date(utcTimeString);
+                const localTime = utcDate.toLocaleTimeString('en-US', {
+                    hour12: false,
+                    hour: '2-digit',
+                    minute: '2-digit'
+                });
+                element.textContent = localTime;
+            } catch (error) {
+                console.error('Error converting time:', error);
+            }
+        }
+    });
+}
+
 // Initialize on page load
 document.addEventListener('DOMContentLoaded', function() {
     // Start real-time updates
     updateCurrentDateTime();
+    
+    // Convert UTC times to local time
+    convertUTCToLocal();
     
     // Update every minute
     setInterval(updateCurrentDateTime, 60000);
