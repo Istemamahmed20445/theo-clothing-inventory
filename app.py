@@ -3515,25 +3515,39 @@ def export_delivery_route():
             # Only include delivered orders
             if sale_data.get('order_status') == 'delivered':
                 total_delivered_orders += 1
+                
                 # Get the date when this order was marked as delivered (status_updated_at)
                 status_updated_at = sale_data.get('status_updated_at')
                 delivered_date = None
                 
-                if status_updated_at:
-                    if hasattr(status_updated_at, 'timestamp'):
-                        # Convert Firestore timestamp to datetime
-                        delivered_date = datetime.fromtimestamp(status_updated_at.timestamp()).date()
-                    elif isinstance(status_updated_at, str):
-                        # Parse ISO format string
-                        delivered_date = datetime.fromisoformat(status_updated_at.replace('Z', '+00:00')).date()
-                    elif hasattr(status_updated_at, 'date'):
-                        # Direct Firestore timestamp
-                        delivered_date = status_updated_at.date()
+                # Debug: Print what we're working with
+                print(f"🔍 Order {sale_data.get('order_id', '')} - status_updated_at: {status_updated_at} (type: {type(status_updated_at)})")
                 
-                # Only include if this order was marked as delivered on the selected date
+                if status_updated_at:
+                    try:
+                        if hasattr(status_updated_at, 'timestamp'):
+                            # Convert Firestore timestamp to datetime
+                            delivered_date = datetime.fromtimestamp(status_updated_at.timestamp()).date()
+                        elif isinstance(status_updated_at, str):
+                            # Parse ISO format string
+                            delivered_date = datetime.fromisoformat(status_updated_at.replace('Z', '+00:00')).date()
+                        elif hasattr(status_updated_at, 'date'):
+                            # Direct Firestore timestamp
+                            delivered_date = status_updated_at.date()
+                        else:
+                            # Try to convert directly to datetime
+                            delivered_date = status_updated_at.date() if hasattr(status_updated_at, 'date') else None
+                    except Exception as e:
+                        print(f"❌ Error parsing date for order {sale_data.get('order_id', '')}: {e}")
+                        delivered_date = None
+                else:
+                    print(f"⚠️ Order {sale_data.get('order_id', '')} has no status_updated_at field")
+                
+                # Check if this order was marked as delivered on the selected date
                 if delivered_date and delivered_date == selected_dt.date():
                     matching_orders += 1
                     print(f"✅ Found order {sale_data.get('order_id', '')} marked as delivered on {delivered_date}")
+                    
                     # Get product details
                     product_name = sale_data.get('product_name', '')
                     size_name = get_name_from_id('sizes', sale_data.get('size'))
@@ -3559,6 +3573,8 @@ def export_delivery_route():
                         'Order Note': sale_data.get('order_note', ''),
                         'Delivered Date': delivered_date.strftime('%Y-%m-%d')
                     })
+                else:
+                    print(f"⏭️ Order {sale_data.get('order_id', '')} was marked as delivered on {delivered_date} (not {selected_dt.date()})")
         
         print(f"📊 Summary: Found {total_delivered_orders} total delivered orders, {matching_orders} marked as delivered on {selected_dt.date()}")
         
