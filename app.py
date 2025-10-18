@@ -3503,7 +3503,7 @@ def export_delivery_route():
         # Convert date to datetime object
         selected_dt = datetime.strptime(selected_date, '%Y-%m-%d')
         
-        # Get all delivered orders for the selected date
+        # Get all delivered orders that were marked as delivered on the selected date
         sales_ref = db.collection('sales')
         delivered_orders = []
         
@@ -3512,28 +3512,20 @@ def export_delivery_route():
             
             # Only include delivered orders
             if sale_data.get('order_status') == 'delivered':
-                # Extract date from order_id as primary method
-                order_id = sale_data.get('order_id', '')
-                delivery_date = None
+                # Get the date when this order was marked as delivered (status_updated_at)
+                status_updated_at = sale_data.get('status_updated_at')
+                delivered_date = None
                 
-                if order_id.startswith('ORDER') and len(order_id) >= 13:
-                    try:
-                        date_str = order_id[5:13]  # Extract "20251009" from "ORDER20251009150400"
-                        delivery_date = datetime.strptime(date_str, '%Y%m%d').date()
-                    except ValueError:
-                        pass
+                if status_updated_at:
+                    if hasattr(status_updated_at, 'timestamp'):
+                        # Convert Firestore timestamp to datetime
+                        delivered_date = datetime.fromtimestamp(status_updated_at.timestamp()).date()
+                    elif isinstance(status_updated_at, str):
+                        # Parse ISO format string
+                        delivered_date = datetime.fromisoformat(status_updated_at.replace('Z', '+00:00')).date()
                 
-                # Fallback to status_updated_at
-                if not delivery_date:
-                    status_updated_at = sale_data.get('status_updated_at')
-                    if status_updated_at:
-                        if hasattr(status_updated_at, 'timestamp'):
-                            delivery_date = datetime.fromtimestamp(status_updated_at.timestamp()).date()
-                        elif isinstance(status_updated_at, str):
-                            delivery_date = datetime.fromisoformat(status_updated_at.replace('Z', '+00:00')).date()
-                
-                # If date matches selected date, include in report
-                if delivery_date == selected_dt.date():
+                # If this order was marked as delivered on the selected date, include in report
+                if delivered_date and delivered_date == selected_dt.date():
                     # Get product details
                     product_name = sale_data.get('product_name', '')
                     size_name = get_name_from_id('sizes', sale_data.get('size'))
@@ -3557,7 +3549,7 @@ def export_delivery_route():
                         'Advance Payment': sale_data.get('advance_payment', 0),
                         'Remaining Amount': sale_data.get('remaining_amount', 0),
                         'Order Note': sale_data.get('order_note', ''),
-                        'Delivery Date': delivery_date.strftime('%Y-%m-%d')
+                        'Delivered Date': delivered_date.strftime('%Y-%m-%d')
                     })
         
         # Sort by delivery type and address for route optimization
@@ -3578,7 +3570,7 @@ def export_delivery_route():
                     'Advance Payment': order['Advance Payment'],
                     'Remaining Amount': order['Remaining Amount'],
                     'Order Note': order['Order Note'],
-                    'Delivery Date': order['Delivery Date'],
+                    'Delivered Date': order['Delivered Date'],
                     'Products': []
                 }
             
@@ -3610,7 +3602,7 @@ def export_delivery_route():
                     'Advance Payment': order_data['Advance Payment'],
                     'Remaining Amount': order_data['Remaining Amount'],
                     'Order Note': order_data['Order Note'],
-                    'Delivery Date': order_data['Delivery Date']
+                    'Delivered Date': order_data['Delivered Date']
                 })
                 
                 # Additional rows: Empty customer info + remaining products
@@ -3629,7 +3621,7 @@ def export_delivery_route():
                         'Advance Payment': '',  # Empty for grouping
                         'Remaining Amount': '',  # Empty for grouping
                         'Order Note': '',  # Empty for grouping
-                        'Delivery Date': ''  # Empty for grouping
+                        'Delivered Date': ''  # Empty for grouping
                     })
                 
                 # Add blank row after each order for better readability
@@ -3647,7 +3639,7 @@ def export_delivery_route():
                     'Advance Payment': '',  # Empty row
                     'Remaining Amount': '',  # Empty row
                     'Order Note': '',  # Empty row
-                    'Delivery Date': ''  # Empty row
+                        'Delivered Date': ''  # Empty row
                 })
         
         # Create Excel file with multiple sheets
