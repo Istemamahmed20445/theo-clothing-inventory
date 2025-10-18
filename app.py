@@ -3506,12 +3506,15 @@ def export_delivery_route():
         # Get all delivered orders that were marked as delivered on the selected date
         sales_ref = db.collection('sales')
         delivered_orders = []
+        total_delivered_orders = 0
+        matching_orders = 0
         
         for doc in sales_ref.stream():
             sale_data = doc.to_dict()
             
             # Only include delivered orders
             if sale_data.get('order_status') == 'delivered':
+                total_delivered_orders += 1
                 # Get the date when this order was marked as delivered (status_updated_at)
                 status_updated_at = sale_data.get('status_updated_at')
                 delivered_date = None
@@ -3523,9 +3526,14 @@ def export_delivery_route():
                     elif isinstance(status_updated_at, str):
                         # Parse ISO format string
                         delivered_date = datetime.fromisoformat(status_updated_at.replace('Z', '+00:00')).date()
+                    elif hasattr(status_updated_at, 'date'):
+                        # Direct Firestore timestamp
+                        delivered_date = status_updated_at.date()
                 
-                # If this order was marked as delivered on the selected date, include in report
+                # Only include if this order was marked as delivered on the selected date
                 if delivered_date and delivered_date == selected_dt.date():
+                    matching_orders += 1
+                    print(f"✅ Found order {sale_data.get('order_id', '')} marked as delivered on {delivered_date}")
                     # Get product details
                     product_name = sale_data.get('product_name', '')
                     size_name = get_name_from_id('sizes', sale_data.get('size'))
@@ -3551,6 +3559,8 @@ def export_delivery_route():
                         'Order Note': sale_data.get('order_note', ''),
                         'Delivered Date': delivered_date.strftime('%Y-%m-%d')
                     })
+        
+        print(f"📊 Summary: Found {total_delivered_orders} total delivered orders, {matching_orders} marked as delivered on {selected_dt.date()}")
         
         # Sort by delivery type and address for route optimization
         delivered_orders.sort(key=lambda x: (x['Delivery Type'], x['Address']))
