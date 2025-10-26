@@ -290,12 +290,58 @@ After applying the rules, your application should:
 
 ---
 
+## ⚠️ CRITICAL: Your App Uses Session-Based Authentication
+
+Your application uses **session-based authentication** (username/password stored in Firestore), NOT Firebase Authentication. The rules above use `request.auth.uid` which only works with Firebase Authentication.
+
+### 🔧 Two Options:
+
+**Option 1: Allow All Authenticated Reads/Writes (Recommended for now)**
+Since your app handles authentication server-side with Flask sessions, you can use these simpler rules that allow authenticated service account access:
+
+### Simplified Firestore Rules (For Your Current Setup):
+```javascript
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Since you're using service account (server-side authentication)
+    // and handling user auth through Flask sessions, allow all authenticated reads/writes
+    // Your Flask app's permission system will handle authorization
+    allow read, write: if request.auth != null;
+  }
+}
+```
+
+### Simplified Storage Rules (For Your Current Setup):
+```javascript
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    // Allow authenticated access through service account
+    allow read, write: if request.auth != null;
+  }
+}
+```
+
+**Option 2: Migrate to Firebase Authentication (Future Enhancement)**
+This would require changing your login system to use Firebase Auth instead of custom sessions.
+
+---
+
+### 📝 Which Rules Should I Use?
+
+**Use the Simplified Rules above** if you want your app to continue working as-is without any code changes. Your Flask application already handles authentication and authorization through sessions.
+
+**Use the Full Rules** only if you plan to migrate to Firebase Authentication.
+
+---
+
 ## ⚠️ Important Notes
 
-1. **Replace authentication logic**: The rules above assume you're using Firebase Authentication. Since your app currently uses session-based authentication with username/password stored in Firestore, you may need to adjust the `isAuthenticated()` function based on your actual implementation.
+1. **Test Mode Warning**: These rules are production-ready. Your current test mode will expire tomorrow, so apply these rules before that happens.
 
-2. **Test Mode Warning**: These rules are production-ready. Your current test mode will expire tomorrow, so apply these rules before that happens.
+2. **Permission System**: Your app handles permissions through Flask sessions, not Firebase rules.
 
-3. **Permission System**: The rules use your existing permission structure where each user has a `permissions` object with boolean values for each permission type.
+3. **Storage Limitations**: Consider adding file size limits to prevent abuse if needed.
 
-4. **Storage Limitations**: The production rules include file size limits (5MB for images, 10MB for user files) to prevent abuse.
+4. **Security**: Server-side authentication (Flask sessions) is secure and commonly used, so the simplified rules are appropriate for your setup.
