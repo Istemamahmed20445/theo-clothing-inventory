@@ -1505,22 +1505,22 @@ def customer_history(search_term):
         sales_history = sales_ref.where('customer_phone', '==', customer_phone).order_by('sale_date', direction=firestore.Query.DESCENDING).limit(10).stream()
     else:
         sales_history = sales_ref.where('customer_name', '==', customer_name).order_by('sale_date', direction=firestore.Query.DESCENDING).limit(10).stream()
-        
-        history = []
-        for sale in sales_history:
-            sale_data = sale.to_dict()
-            sale_data['id'] = sale.id
-            sale_data['sale_date'] = sale_data['sale_date'].strftime('%Y-%m-%d %H:%M') if sale_data.get('sale_date') else 'N/A'
+    
+    history = []
+    for sale in sales_history:
+        sale_data = sale.to_dict()
+        sale_data['id'] = sale.id
+        sale_data['sale_date'] = sale_data['sale_date'].strftime('%Y-%m-%d %H:%M') if sale_data.get('sale_date') else 'N/A'
         
         # Add item_status information if available
         sale_data['item_status'] = sale_data.get('item_status', 'sold')
         
         history.append(sale_data)
-        
-        return jsonify({
-            'customer': customer_data,
-            'history': history
-        })
+    
+    return jsonify({
+        'customer': customer_data,
+        'history': history
+    })
 
 # Customer Management Routes
 @app.route('/customers')
