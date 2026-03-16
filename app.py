@@ -4167,101 +4167,48 @@ def api_report_data():
     except Exception as e:
         return jsonify({'success': False, 'error': str(e)}), 500
 
-@app.route('/sales_orders')
-@monitor_performance
-def sales_orders():
-    if 'user_id' not in session:
-        return redirect(url_for('login'))
-    
-    if not session.get('permissions', {}).get('view_sales_orders', False):
-        flash('You do not have permission to view sales orders', 'error')
-        return redirect(url_for('dashboard'))
-    
-    # Get filters
-    date_filter = request.args.get('date', datetime.now().strftime('%Y-%m-%d'))
-    search_query = request.args.get('search', '').strip()
-    
-    # Get sales - if searching, get all sales; otherwise filter by date
-    sales_ref = db.collection('sales')
-    
-    if search_query:
-        # When searching, get all sales (no date filter)
-        sales_query = sales_ref.order_by('sale_date', direction=firestore.Query.DESCENDING)
-        sales = list(sales_query.stream())
-    else:
-        # When not searching, filter by selected date
-        start_date = datetime.strptime(date_filter, '%Y-%m-%d')
-        end_date = datetime(start_date.year, start_date.month, start_date.day, 23, 59, 59)
-        
-        sales_query = sales_ref.where(filter=FieldFilter('sale_date', '>=', start_date)).where(filter=FieldFilter('sale_date', '<=', end_date)).order_by('sale_date', direction=firestore.Query.DESCENDING)
-    sales = list(sales_query.stream())
-    
-    # OPTIMIZATION: Pre-fetch all categories, sizes, and colors in batch
+def _get_lookup_caches():
+    """Get cached category/size/color name lookups to avoid repeated Firebase calls"""
+    cache_key = "lookup_caches"
+    cached = cache.get(cache_key)
+    if cached:
+        return cached
+
     categories_cache = {}
     sizes_cache = {}
     colors_cache = {}
-    
-    # Collect all unique IDs first
-    all_category_ids = set()
-    all_size_ids = set()
-    all_color_ids = set()
-    
-    for sale in sales:
-        sale_data = sale.to_dict()
-        if sale_data.get('category'):
-            all_category_ids.add(sale_data.get('category'))
-        if sale_data.get('size'):
-            all_size_ids.add(sale_data.get('size'))
-        if sale_data.get('color'):
-            all_color_ids.add(sale_data.get('color'))
-    
-    # Batch fetch categories
-    if all_category_ids:
-        categories_ref = db.collection('categories')
-        for cat_id in all_category_ids:
-            try:
-                doc = categories_ref.document(cat_id).get()
-                if doc.exists:
-                    categories_cache[cat_id] = doc.to_dict().get('name', 'Unknown')
-                else:
-                    categories_cache[cat_id] = 'Unknown'
-            except:
-                categories_cache[cat_id] = 'Unknown'
-    
-    # Batch fetch sizes
-    if all_size_ids:
-        sizes_ref = db.collection('sizes')
-        for size_id in all_size_ids:
-            try:
-                doc = sizes_ref.document(size_id).get()
-                if doc.exists:
-                    sizes_cache[size_id] = doc.to_dict().get('name', 'Unknown')
-                else:
-                    sizes_cache[size_id] = 'Unknown'
-            except:
-                sizes_cache[size_id] = 'Unknown'
-    
-    # Batch fetch colors
-    if all_color_ids:
-        colors_ref = db.collection('colors')
-        for color_id in all_color_ids:
-            try:
-                doc = colors_ref.document(color_id).get()
-                if doc.exists:
-                    colors_cache[color_id] = doc.to_dict().get('name', 'Unknown')
-                else:
-                    colors_cache[color_id] = 'Unknown'
-            except:
-                colors_cache[color_id] = 'Unknown'
-    
-    # Group sales by order_id
+
+    try:
+        for doc in db.collection('categories').stream():
+            categories_cache[doc.id] = doc.to_dict().get('name', 'Unknown')
+    except:
+        pass
+
+    try:
+        for doc in db.collection('sizes').stream():
+            sizes_cache[doc.id] = doc.to_dict().get('name', 'Unknown')
+    except:
+        pass
+
+    try:
+        for doc in db.collection('colors').stream():
+            colors_cache[doc.id] = doc.to_dict().get('name', 'Unknown')
+    except:
+        pass
+
+    result = (categories_cache, sizes_cache, colors_cache)
+    cache.set(cache_key, result, 600)
+    return result
+
+
+def _build_orders_from_sales(sales, categories_cache, sizes_cache, colors_cache):
+    """Group raw sales documents into order dicts with resolved names"""
     orders = {}
-    total_revenue = 0
-    
+
     for sale in sales:
         sale_data = sale.to_dict()
         order_id = sale_data.get('order_id', f"single_{sale.id}")
-        
+
         if order_id not in orders:
             orders[order_id] = {
                 'order_id': order_id,
@@ -4283,22 +4230,16 @@ def sales_orders():
                 'order_items': [],
                 'order_total': 0
             }
-        
-        # Get names from cache (no Firebase calls)
-        category_name = categories_cache.get(sale_data.get('category'), '')
-        size_name = sizes_cache.get(sale_data.get('size'), '')
-        color_name = colors_cache.get(sale_data.get('color'), '')
-        
-        # Add item to order with resolved names
+
         orders[order_id]['order_items'].append({
             'id': sale.id,
             'product_name': sale_data.get('product_name', 'Unknown'),
             'category_id': sale_data.get('category', ''),
-            'category_name': category_name,
+            'category_name': categories_cache.get(sale_data.get('category'), ''),
             'size_id': sale_data.get('size', ''),
-            'size_name': size_name,
+            'size_name': sizes_cache.get(sale_data.get('size'), ''),
             'color_id': sale_data.get('color', ''),
-            'color_name': color_name,
+            'color_name': colors_cache.get(sale_data.get('color'), ''),
             'quantity': sale_data.get('quantity', 1),
             'unit_price': sale_data.get('unit_price', 0),
             'total_price': sale_data.get('total_price', 0),
@@ -4306,48 +4247,79 @@ def sales_orders():
             'item_status_updated_at': sale_data.get('item_status_updated_at'),
             'item_status_updated_by': sale_data.get('item_status_updated_by', '')
         })
-        
-        # Update order total
+
         orders[order_id]['order_total'] += sale_data.get('total_price', 0)
-    
-    # Add delivery charge to order total
-    for order_id, order_data in orders.items():
+
+    total_revenue = 0
+    for order_data in orders.values():
         order_data['order_total'] += order_data.get('delivery_charge', 0)
         total_revenue += order_data['order_total']
-    
-    # Convert to list and sort by sale_date (most recent first)
+
     orders_list = list(orders.values())
     orders_list.sort(key=lambda x: x.get('sale_date', datetime.min), reverse=True)
+
+    return orders_list, total_revenue
+
+
+@app.route('/sales_orders')
+@monitor_performance
+def sales_orders():
+    if 'user_id' not in session:
+        return redirect(url_for('login'))
     
-    # Apply search filter if search query is provided
+    if not session.get('permissions', {}).get('view_sales_orders', False):
+        flash('You do not have permission to view sales orders', 'error')
+        return redirect(url_for('dashboard'))
+    
+    date_filter = request.args.get('date', datetime.now().strftime('%Y-%m-%d'))
+    search_query = request.args.get('search', '').strip()
+
+    categories_cache, sizes_cache, colors_cache = _get_lookup_caches()
+
+    sales_ref = db.collection('sales')
+    
     if search_query:
-        filtered_orders = []
+        # Search within the last 90 days instead of ALL sales
+        search_start = datetime.now() - timedelta(days=90)
+        sales_query = sales_ref.where(
+            filter=FieldFilter('sale_date', '>=', search_start)
+        ).order_by('sale_date', direction=firestore.Query.DESCENDING)
+        sales = list(sales_query.stream())
+    else:
+        start_date = datetime.strptime(date_filter, '%Y-%m-%d')
+        end_date = datetime(start_date.year, start_date.month, start_date.day, 23, 59, 59)
+        
+        sales_query = sales_ref.where(
+            filter=FieldFilter('sale_date', '>=', start_date)
+        ).where(
+            filter=FieldFilter('sale_date', '<=', end_date)
+        ).order_by('sale_date', direction=firestore.Query.DESCENDING)
+        sales = list(sales_query.stream())
+
+    orders_list, total_revenue = _build_orders_from_sales(
+        sales, categories_cache, sizes_cache, colors_cache
+    )
+    
+    if search_query:
         search_lower = search_query.lower()
+        filtered_orders = []
         
         for order in orders_list:
-            # Search in order ID
             if search_lower in order['order_id'].lower():
                 filtered_orders.append(order)
                 continue
-            
-            # Search in customer name
             if search_lower in order['customer_name'].lower():
                 filtered_orders.append(order)
                 continue
-            
-            # Search in customer phone
             if search_lower in order['customer_phone'].lower():
                 filtered_orders.append(order)
                 continue
-            
-            # Search in product names
             for item in order['order_items']:
                 if search_lower in item['product_name'].lower():
                     filtered_orders.append(order)
                     break
         
         orders_list = filtered_orders
-        # Recalculate total revenue for filtered results
         total_revenue = sum(order['order_total'] for order in orders_list)
     
     return render_template('sales_orders.html', orders=orders_list, selected_date=date_filter, search_query=search_query, total_revenue=total_revenue)
